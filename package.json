@@ -3,6 +3,20 @@
   "version": "0.1.0",
   "description": "SDK for building Shoehorn addons - types, UI helpers, and testing utilities",
   "type": "module",
+  "sideEffects": false,
+  "packageManager": "npm@11.10.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shoehorn-dev/sdk.git"
+  },
+  "homepage": "https://github.com/shoehorn-dev/sdk#readme",
+  "bugs": {
+    "url": "https://github.com/shoehorn-dev/sdk/issues"
+  },
+  "engines": {
+    "node": "24.x",
+    "npm": "11.x"
+  },
   "exports": {
     "./backend": {
       "types": "./dist/backend/index.d.ts",
@@ -19,14 +33,27 @@
   },
   "files": [
     "dist",
-    "src"
+    "README.md",
+    "changelog.md",
+    "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "scripts": {
     "build": "tsc",
     "check": "tsc --noEmit",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "prepack": "npm run clean && npm run build",
+    "pack:check": "npm pack --dry-run"
   },
-  "keywords": ["shoehorn", "addon", "sdk", "developer-portal"],
+  "keywords": [
+    "shoehorn",
+    "addon",
+    "sdk",
+    "developer-portal"
+  ],
   "license": "MIT",
   "devDependencies": {
     "typescript": "^5.7.0"

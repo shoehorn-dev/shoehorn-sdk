@@ -1,0 +1,51 @@
+name: Publish Package
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.release.target_commitish == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm-publish
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24'
+          check-latest: true
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Verify trusted publishing prerequisites
+        run: |
+          node --version
+          npm --version
+          node -e "const [nodeMajor]=process.versions.node.split('.').map(Number); const npmVersion=require('node:child_process').execSync('npm --version').toString().trim(); const [npmMajor,npmMinor,npmPatch]=npmVersion.split('.').map(Number); const nodeOk=nodeMajor===24; const npmOk=npmMajor>11 || (npmMajor===11 && (npmMinor>5 || (npmMinor===5 && npmPatch>=1))); if(!nodeOk){console.error('Node.js 24.x is required for this repository.'); process.exit(1);} if(!npmOk){console.error('npm 11.5.1 or newer is required for npm trusted publishing.'); process.exit(1);}"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run check
+
+      - name: Review package contents
+        run: npm pack --dry-run
+
+      - name: Publish to npm
+        run: npm publish --provenance --access public

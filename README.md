@@ -464,11 +464,18 @@ npm run typecheck   # Verify zero type errors
 npm run build       # Produces dist/addon.js + dist/frontend.js
 npm test            # Run unit tests
 
+# Authenticate (needs an API key with "Addon Publisher" preset)
+shoehorn auth login --server https://your-instance.example.com --token shp_svc_...
+
 # Publish to your Shoehorn instance
-shoehorn addon publish --dir .
+shoehorn addon publish
 ```
 
 The CLI reads `manifest.json`, uploads `dist/addon.js` (backend) and `dist/frontend.js` (frontend) to the platform.
+
+**Required API key scopes**: Create a key at **Profile > Security > API Keys** with the **Addon Publisher** preset, which includes:
+- `marketplace:admin` - publish manifests, upload bundles, manage addons
+- `admin:write` - configure addon secrets (API tokens, credentials)
 
 ---
 

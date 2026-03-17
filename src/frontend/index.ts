@@ -1,0 +1,16 @@
+export type {
+  AddonTabProps,
+  AddonWidgetProps,
+  AddonBundleTab,
+  AddonBundleWidget,
+  AddonBundleExports,
+  AddonSetupContext,
+  ComponentFactory,
+  ComponentFactoryOptions,
+  ComponentInstance,
+  GridSize,
+} from './types.js';
+
+export { injectStyles, ADDON_STYLES } from './styles.js';
+export { wrapVanillaComponent, extractPlainProps, DEFAULT_PROP_KEYS } from './component.js';
+export { esc, h, badge, link, skeletons, timeAgo } from './html.js';

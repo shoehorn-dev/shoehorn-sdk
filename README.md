@@ -4,9 +4,36 @@ SDK for building Shoehorn addons. Provides TypeScript types, UI styling, compone
 
 ## Getting Started
 
-This walkthrough creates a complete addon from scratch with a backend sync function, a dashboard widget, and a unit test.
+There are two ways to start building an addon:
 
-### 1. Scaffold the project
+### Option A: Scaffold with the CLI
+
+```bash
+shoehorn addon init my-addon        # defaults to --tier scripted
+cd my-addon
+npm install
+shoehorn addon dev                  # watch mode with auto-rebuild
+```
+
+> **Tiers**: `--tier declarative` (config-only, no code), `--tier scripted` (default, backend + frontend), `--tier full` (advanced, custom runtime hooks).
+
+### Option B: Copy a working example
+
+The [`examples/jira-sync`](./examples/jira-sync) directory is a complete, production-ready addon you can use as a starting point. It demonstrates backend sync, config/secrets, route handling, and a dashboard widget.
+
+```bash
+cp -r node_modules/@shoehorn/addon-sdk/examples/jira-sync my-addon
+cd my-addon
+# Update slug, name, and description in manifest.json
+npm install
+shoehorn addon dev
+```
+
+---
+
+### Walkthrough: building an addon step by step
+
+The rest of this guide walks through each file in detail. The project structure looks like this:
 
 ```
 my-addon/
@@ -456,12 +483,17 @@ describe('sync', () => {
 
 > The test bodies are commented out because they depend on your actual `sync()` function. Uncomment them once you wire up the imports.
 
-### 9. Build and publish
+### 9. Build, develop, and publish
 
 ```bash
-npm install
+# Build once (produces dist/addon.js + dist/frontend.js)
+shoehorn addon build
+
+# Or start dev mode (watches for changes and rebuilds automatically)
+shoehorn addon dev
+
+# Type-check and test
 npm run typecheck   # Verify zero type errors
-npm run build       # Produces dist/addon.js + dist/frontend.js
 npm test            # Run unit tests
 
 # Authenticate (needs an API key with "Addon Publisher" preset)
@@ -469,6 +501,9 @@ shoehorn auth login --server https://your-instance.example.com --token shp_svc_.
 
 # Publish to your Shoehorn instance
 shoehorn addon publish
+
+# Or publish from a specific directory
+shoehorn addon publish --dir ./addons/my-addon
 ```
 
 The CLI reads `manifest.json`, uploads `dist/addon.js` (backend) and `dist/frontend.js` (frontend) to the platform.
@@ -476,6 +511,44 @@ The CLI reads `manifest.json`, uploads `dist/addon.js` (backend) and `dist/front
 **Required API key scopes**: Create a key at **Profile > Security > API Keys** with the **Addon Publisher** preset, which includes:
 - `marketplace:admin` - publish manifests, upload bundles, manage addons
 - `admin:write` - configure addon secrets (API tokens, credentials)
+
+---
+
+## CLI Command Reference
+
+All commands use the `shoehorn` CLI. Install it from the [CLI releases](https://github.com/shoehorn-dev/cli/releases).
+
+### Authentication
+
+| Command | Description |
+|---------|-------------|
+| `shoehorn auth login --server <url> --token <pat>` | Authenticate with a Personal Access Token |
+| `shoehorn auth status` | Show current authentication status |
+| `shoehorn auth logout` | Clear local credentials |
+
+### Development
+
+| Command | Description |
+|---------|-------------|
+| `shoehorn addon init <name>` | Scaffold a new addon project (default `--tier scripted`) |
+| `shoehorn addon init <name> --tier <tier>` | Scaffold with a specific tier (`declarative`, `scripted`, `full`) |
+| `shoehorn addon build` | Build addon (produces `dist/addon.js` + `dist/frontend.js`) |
+| `shoehorn addon dev` | Start dev mode with watch and auto-rebuild |
+| `shoehorn addon publish` | Publish addon from current directory |
+| `shoehorn addon publish --dir <path>` | Publish addon from a specific directory |
+
+### Addon Management
+
+| Command | Description |
+|---------|-------------|
+| `shoehorn addon list` | List installed addons (alias: `ls`) |
+| `shoehorn addon browse` | Browse available addons in the marketplace |
+| `shoehorn addon install <slug>` | Install an addon from the marketplace |
+| `shoehorn addon uninstall <slug>` | Uninstall an addon |
+| `shoehorn addon enable <slug>` | Enable a disabled addon |
+| `shoehorn addon disable <slug>` | Disable an addon without uninstalling |
+| `shoehorn addon status <slug>` | Show addon runtime status |
+| `shoehorn addon logs <slug>` | View addon logs (use `--limit N` to control count) |
 
 ---
 

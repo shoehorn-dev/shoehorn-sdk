@@ -7,7 +7,7 @@
  * Runtime contract:
  * - Functions receive JS objects as arguments (not JSON strings)
  * - Functions return JS objects (runtime wraps in JSON.stringify automatically)
- * - Host functions available: ctx.log, ctx.config, ctx.http, ctx.entities
+ * - Host functions available: ctx.log, ctx.config, ctx.http, ctx.entities, ctx.secrets
  */
 
 import type { RouteRequest, RouteResponse } from '@shoehorn/addon-sdk/backend';
@@ -53,7 +53,7 @@ function getJiraConfig(): JiraConfig {
   return {
     baseUrl: ctx.config.get('jira_base_url'),
     email: ctx.config.get('jira_email'),
-    token: ctx.config.get('jira_api_token'),
+    token: ctx.secrets.get('jira_api_token'),  // secrets use ctx.secrets, not ctx.config
     project: ctx.config.get('jira_project') || 'PROJ',
   };
 }
@@ -64,9 +64,7 @@ function getAuthHeaders(config: JiraConfig): Record<string, string> {
     'Content-Type': 'application/json',
   };
   if (config.email && config.token) {
-    const encoded = btoa(config.email + ':' + config.token);
-    ctx.log.info('Auth: email=' + config.email + ' tokenLen=' + config.token.length + ' b64Len=' + encoded.length);
-    headers['Authorization'] = 'Basic ' + encoded;
+    headers['Authorization'] = 'Basic ' + btoa(config.email + ':' + config.token);
   }
   return headers;
 }

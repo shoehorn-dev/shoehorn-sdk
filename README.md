@@ -26,7 +26,9 @@ cp -r node_modules/@shoehorn/addon-sdk/examples/jira-sync my-addon
 cd my-addon
 # Update slug, name, and description in manifest.json
 npm install
-shoehorn addon dev
+npm run build
+shoehorn addon publish      # publish to your Shoehorn instance
+# Then configure secrets via Admin > Addons > my-addon > Configure
 ```
 
 ---
@@ -49,16 +51,14 @@ my-addon/
     index.test.ts     # Unit tests
 ```
 
-Create a `.gitignore` to keep build output and local dev files out of version control:
+> **No `.env` files needed.** Config values and secrets are entered through the Shoehorn admin UI after installing the addon, not baked into the build. See [Secrets & Configuration](#secrets--configuration) for details.
+
+Create a `.gitignore` to keep build output out of version control:
 
 ```gitignore
 node_modules/
 dist/
 *.tgz
-
-# Never commit secrets or local config overrides
-.env
-.env.*
 ```
 
 ### 2. Create `manifest.json`
@@ -83,7 +83,7 @@ Every addon needs a manifest that declares its metadata, permissions, and extens
     "runtime": "quickjs",
     "permissions": {
       "network": [{ "url": "https://api.example.com/*" }],
-      "shoehorn": ["entities:read", "entities:write"]
+      "shoehorn": ["secrets:read", "entities:read", "entities:write"]
     },
     "sync": {
       "schedule": "*/15 * * * *",
@@ -298,6 +298,7 @@ function handleListItems(): RouteResponse {
 ```
 
 Key rules:
+- **`ctx.config.get()` for text fields, `ctx.secrets.get()` for secrets** - Config fields with `type: "secret"` in the manifest are stored encrypted and must be read via `ctx.secrets.get()`. Using `ctx.config.get()` for a secret key will return an empty string. Your manifest must include `"secrets:read"` in `permissions.shoehorn`.
 - **No `++`/`--`** - QuickJS runtime has quirks; use `synced = synced + 1`
 - **`export` your functions** - The runtime looks for `sync` and `handleRoute` on the global scope
 - **`ctx` is global** - No need to import it; the SDK provides ambient types
@@ -508,9 +509,73 @@ shoehorn addon publish --dir ./addons/my-addon
 
 The CLI reads `manifest.json`, uploads `dist/addon.js` (backend) and `dist/frontend.js` (frontend) to the platform.
 
-**Required API key scopes**: Create a key at **Profile > Security > API Keys** with the **Addon Publisher** preset, which includes:
-- `marketplace:admin` - publish manifests, upload bundles, manage addons
+**Required API key scopes**: Create a key at **Admin > Security > API Keys** with the **Addon Publisher** preset, which includes:
+- `marketplace:write` - publish manifests, upload bundles
 - `admin:write` - configure addon secrets (API tokens, credentials)
+
+### 10. Local Testing (without publishing)
+
+You can test your addon locally against a running Shoehorn instance without deploying to a remote server. This uses Docker Compose for the full platform stack.
+
+**Prerequisites**: Shoehorn running locally via `docker compose up -d`.
+
+#### Step 1: Create an API key
+
+Go to **Admin > Security > API Keys** and create a key with the **Addon Publisher** preset (or manually select `marketplace:write` + `admin:write`).
+
+#### Step 2: Authenticate the CLI
+
+```bash
+shoehorn auth login --server http://localhost --token shp_svc_...
+```
+
+#### Step 3: Build and publish locally
+
+```bash
+npm run build                   # Build dist/addon.js + dist/frontend.js
+shoehorn addon publish          # Uploads to your local instance
+```
+
+#### Step 4: Install and configure via the UI
+
+1. Go to **Admin > Marketplace** and install the addon
+2. Go to **Admin > Addons > your-addon** and click **Configure**
+3. Enter config values (text fields) and secrets (password fields)
+4. Click **Save**
+
+#### Step 5: Test the sync
+
+Either wait for the cron schedule, trigger it via the widget, or call the sync endpoint directly:
+
+```bash
+# Trigger sync via the addon's route handler
+curl -X POST http://localhost:8080/api/v1/addons/my-addon/sync \
+  -H "Authorization: Bearer shp_svc_..."
+
+# Check logs
+curl http://localhost:8080/api/v1/addons/my-addon/logs?limit=20 \
+  -H "Authorization: Bearer shp_svc_..."
+
+# Check status
+curl http://localhost:8080/api/v1/addons/my-addon/status \
+  -H "Authorization: Bearer shp_svc_..."
+```
+
+#### Dev loop
+
+The fastest iteration cycle:
+
+```bash
+npm run build && shoehorn addon publish    # Rebuild + upload
+# Then in the UI: click Restart on the addon admin page
+# Or via API:
+curl -X POST http://localhost:8080/api/v1/marketplace/my-addon/disable \
+  -H "Authorization: Bearer shp_svc_..."
+curl -X POST http://localhost:8080/api/v1/marketplace/my-addon/enable \
+  -H "Authorization: Bearer shp_svc_..."
+```
+
+> **Note**: After publishing new code, you must restart the addon (disable + enable) to load the updated bundle into the QuickJS VM. Config and secrets persist across restarts.
 
 ---
 
@@ -687,6 +752,47 @@ Backend code runs in an isolated QuickJS VM per addon.
 Frontend code is dynamically imported as ESM by the host app.
 The two bundles communicate via REST endpoints under /api/v1/addons/{slug}/*.
 ```
+
+---
+
+## Runtime Capabilities
+
+### Available now
+
+| API | Permission | Description |
+|-----|------------|-------------|
+| `ctx.log` | *(always available)* | Structured logging (`info`, `warn`, `error`, `debug`). Logs are visible in Admin > Addons > Logs. |
+| `ctx.config` | *(always available)* | Read-only access to text config values set by admins. `ctx.config.get('key')` |
+| `ctx.secrets` | `secrets:read` | Read-only access to encrypted secrets (AES-256-GCM). `ctx.secrets.get('key')`, `ctx.secrets.list()` |
+| `ctx.http` | `network` permission | Synchronous HTTP client. Requests are restricted to URLs declared in `permissions.network`. Rate-limited. |
+| `ctx.entities` | `entities:read`, `entities:write` | Catalog entity CRUD. `list(filter)`, `get(id)`, `upsert(entity)`, `delete(id)` |
+| `ctx.addon` | *(always available)* | Addon metadata (read-only). `ctx.addon.id` |
+| `btoa()` | *(always available)* | Base64 encoding (Go-native polyfill, handles edge cases correctly) |
+
+### Planned (not yet wired)
+
+These host functions are implemented on the backend but not yet exposed to addons:
+
+| API | Description | Use case |
+|-----|-------------|----------|
+| `ctx.cache` | Valkey/Redis cache (get/set/delete with TTL) | Caching API responses, deduplication |
+| `ctx.events` | Redpanda/Kafka event bus (publish/subscribe) | Emitting events for other services to consume |
+| `ctx.db` | Direct PostgreSQL queries (read-only, tenant-scoped) | Custom queries against platform data |
+| `ctx.search` | Meilisearch full-text search | Searching indexed platform data |
+
+> These will be added in future releases. If your addon needs one of these capabilities, open an issue or use `ctx.http` to call the platform API as a workaround.
+
+### QuickJS sandbox limitations
+
+The backend runs in a QuickJS sandbox, not Node.js. Key differences:
+
+- **No `async`/`await`** - All host functions (`ctx.http.request`, `ctx.entities.upsert`, etc.) are synchronous
+- **No `process.env`** - Use `ctx.config.get()` and `ctx.secrets.get()` instead
+- **No `++`/`--` operators** - Use `count = count + 1` (QuickJS runtime quirk)
+- **No Node.js APIs** - No `fs`, `path`, `crypto`, `Buffer`, etc.
+- **No `fetch()`** - Use `ctx.http.request(method, url, opts)` instead
+- **No `setTimeout`/`setInterval`** - Use the `sync.schedule` cron in manifest.json for periodic work
+- **Memory limit** - Each addon VM has a memory cap (configurable by platform admin)
 
 ---
 

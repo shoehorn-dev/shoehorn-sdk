@@ -53,7 +53,7 @@ function getJiraConfig(): JiraConfig {
   return {
     baseUrl: ctx.config.get('jira_base_url'),
     email: ctx.config.get('jira_email'),
-    token: ctx.secrets.get('jira_api_token'),  // secrets use ctx.secrets, not ctx.config
+    token: ctx.secrets.get('jira_api_token'),
     project: ctx.config.get('jira_project') || 'PROJ',
   };
 }
@@ -95,7 +95,6 @@ export function handleRoute(request: RouteRequest): RouteResponse {
 }
 
 function handleListIssues(): RouteResponse {
-  // Fetch directly from Jira API (ctx.entities not yet wired in addon runtime)
   const config = getJiraConfig();
   if (!config.baseUrl) {
     return { status: 200, body: { issues: [], total: 0, error: 'jira_base_url not configured' } };

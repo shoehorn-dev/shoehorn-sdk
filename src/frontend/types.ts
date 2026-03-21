@@ -1,17 +1,26 @@
 /**
  * Frontend types for Shoehorn addon bundles.
  *
- * Source of truth: shoehorn/web/src/lib/addons/types.ts
- * These types describe what an addon ESM frontend bundle must export.
+ * Source of truth: `shoehorn/web/src/lib/addons/types.ts`.
+ * These types describe the contract that an addon ESM frontend bundle must satisfy.
+ *
+ * @module
  */
 
 // ---------------------------------------------------------------------------
 // Grid / size
 // ---------------------------------------------------------------------------
 
-/** Grid dimensions for dashboard widgets. */
+/**
+ * Grid dimensions for dashboard widgets, expressed in grid units.
+ *
+ * Used by {@link AddonBundleWidget} to define default, minimum, and maximum
+ * widget sizes on the dashboard grid.
+ */
 export interface GridSize {
+  /** Width in grid columns. */
   w: number;
+  /** Height in grid rows. */
   h: number;
 }
 
@@ -19,20 +28,39 @@ export interface GridSize {
 // Props passed by the host app
 // ---------------------------------------------------------------------------
 
-/** Props passed to addon entity tab components. */
+/**
+ * Props passed by the host app to addon entity tab components.
+ *
+ * These are available as the `props` argument inside a
+ * {@link ComponentFactory} when rendering a tab.
+ */
 export interface AddonTabProps {
+  /** Unique identifier of the entity being viewed. */
   entityId: string;
+  /** Type of the entity (e.g. `"issue"`, `"project"`). */
   entityType: string;
+  /** Human-readable name/title of the entity. */
   entityName: string;
+  /** Slug identifier of the addon providing this tab. */
   addonSlug: string;
+  /** Addon-specific configuration from the team settings, if any. */
   config?: Record<string, unknown>;
 }
 
-/** Props passed to addon dashboard widget components. */
+/**
+ * Props passed by the host app to addon dashboard widget components.
+ *
+ * These are available as the `props` argument inside a
+ * {@link ComponentFactory} when rendering a widget.
+ */
 export interface AddonWidgetProps {
+  /** The team ID the dashboard belongs to, if scoped to a team. */
   teamId?: string;
+  /** Addon-specific configuration from the team settings, if any. */
   config?: Record<string, unknown>;
+  /** Current grid size of the widget on the dashboard. */
   size?: GridSize;
+  /** Slug identifier of the addon providing this widget. */
   addonSlug: string;
 }
 
@@ -40,40 +68,86 @@ export interface AddonWidgetProps {
 // Bundle export shapes
 // ---------------------------------------------------------------------------
 
-/** A tab definition exported from an addon frontend bundle. */
+/**
+ * A tab definition exported from an addon frontend bundle.
+ *
+ * Each entry in the `tabs` array registers a new tab on entity detail pages.
+ */
 export interface AddonBundleTab {
+  /** Unique tab identifier (scoped to the addon). */
   id: string;
+  /** Display label shown in the tab bar. */
   label: string;
+  /** Optional icon name or SVG string for the tab. */
   icon?: string;
+  /** Entity types this tab applies to (e.g. `["issue"]`). If omitted, shown for all types. */
   entityTypes?: string[];
+  /** Sort priority -- lower values appear first. Defaults to `0`. */
   priority?: number;
-  /** Svelte 5 compatible component (use wrapVanillaComponent to create). */
+  /** Svelte 5 compatible component. Use {@link wrapVanillaComponent} to create from a factory. */
   component: unknown;
 }
 
-/** A widget definition exported from an addon frontend bundle. */
+/**
+ * A widget definition exported from an addon frontend bundle.
+ *
+ * Each entry in the `widgets` array registers a widget available for
+ * dashboard placement.
+ */
 export interface AddonBundleWidget {
+  /** Unique widget identifier (scoped to the addon). */
   id: string;
+  /** Display name shown in the widget picker. */
   name: string;
+  /** Short description of what the widget shows. */
   description: string;
+  /** Icon name or SVG string for the widget picker. */
   icon: string;
+  /** Default grid dimensions when first placed on a dashboard. */
   defaultSize: GridSize;
+  /** Minimum grid dimensions the widget can be resized to. */
   minSize: GridSize;
+  /** Maximum grid dimensions the widget can be resized to. If omitted, no upper limit. */
   maxSize?: GridSize;
-  /** Svelte 5 compatible component (use wrapVanillaComponent to create). */
+  /** Svelte 5 compatible component. Use {@link wrapVanillaComponent} to create from a factory. */
   component: unknown;
 }
 
-/** Context passed to the optional setup() function. */
+/**
+ * Context object passed to the optional `setup()` function.
+ *
+ * Called once when the addon bundle is first loaded, before any components
+ * are rendered. Use it for global initialization (e.g. setting up API clients).
+ */
 export interface AddonSetupContext {
+  /** The addon's slug identifier. */
   slug: string;
+  /** Addon-specific configuration from the team settings. */
   config: Record<string, unknown>;
 }
 
-/** The shape an addon frontend ESM bundle must export. */
+/**
+ * The shape an addon frontend ESM bundle must default-export or named-export.
+ *
+ * At least one of `tabs` or `widgets` should be provided. The optional
+ * `setup` function runs once before any component is mounted.
+ *
+ * @example
+ * ```ts
+ * // frontend.ts
+ * import type { AddonBundleExports } from '@anthropic/shoehorn-sdk/frontend';
+ *
+ * export const tabs: AddonBundleExports['tabs'] = [ ... ];
+ * export const widgets: AddonBundleExports['widgets'] = [ ... ];
+ * export async function setup(ctx) { ... }
+ * ```
+ */
 export interface AddonBundleExports {
+  /** Tab definitions to register on entity detail pages. */
   tabs?: AddonBundleTab[];
+  /** Widget definitions available for dashboard placement. */
   widgets?: AddonBundleWidget[];
+  /** Optional async initializer called once when the bundle loads. */
   setup?: (context: AddonSetupContext) => void | Promise<void>;
 }
 
@@ -81,18 +155,45 @@ export interface AddonBundleExports {
 // Component factory types (for wrapVanillaComponent)
 // ---------------------------------------------------------------------------
 
-/** Return value from a component factory - must support cleanup. */
+/**
+ * Return value from a {@link ComponentFactory}.
+ *
+ * Must expose a `destroy()` method for cleanup when the component is unmounted.
+ */
 export interface ComponentInstance {
+  /** Clean up DOM, event listeners, and any other resources. */
   destroy(): void;
 }
 
-/** Options passed to a component factory function. */
+/**
+ * Options passed to a {@link ComponentFactory} function.
+ *
+ * @typeParam P - The props type. Defaults to `Record<string, unknown>`.
+ */
 export interface ComponentFactoryOptions<P = Record<string, unknown>> {
+  /** The DOM element to render the component into. */
   target: HTMLElement;
+  /** Plain props extracted from the Svelte reactive proxy. */
   props: P;
 }
 
-/** A vanilla JS component factory compatible with wrapVanillaComponent. */
+/**
+ * A vanilla JS component factory compatible with
+ * {@link wrapVanillaComponent}.
+ *
+ * Receives a target element and props, and returns a {@link ComponentInstance}
+ * that can be destroyed for cleanup.
+ *
+ * @typeParam P - The props type. Defaults to `Record<string, unknown>`.
+ *
+ * @example
+ * ```ts
+ * const factory: ComponentFactory<AddonTabProps> = ({ target, props }) => {
+ *   target.innerHTML = `<div>Entity: ${props.entityName}</div>`;
+ *   return { destroy() { target.innerHTML = ''; } };
+ * };
+ * ```
+ */
 export type ComponentFactory<P = Record<string, unknown>> = (
   options: ComponentFactoryOptions<P>
 ) => ComponentInstance;

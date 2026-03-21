@@ -2,19 +2,44 @@
  * Component wrapper for Shoehorn addons.
  *
  * Wraps vanilla JS component factories into Svelte 5 compatible components.
- * Source: extracted from jira-sync/src/frontend.ts
+ * Includes built-in error boundaries so addon failures never crash the host app.
+ *
+ * @remarks Browser-only -- creates DOM elements via `document.createElement`.
+ *
+ * @module
  */
 
 import type { ComponentFactory } from './types.js';
 
-/** Default prop keys extracted from Svelte 5 reactive proxy objects. */
+/**
+ * Default prop keys extracted from Svelte 5 reactive proxy objects.
+ * Covers the standard props for both tab and widget components:
+ * `entityId`, `entityType`, `entityName`, `addonSlug`, `config`, `teamId`, `size`.
+ */
 export const DEFAULT_PROP_KEYS = [
   'entityId', 'entityType', 'entityName', 'addonSlug', 'config', 'teamId', 'size',
 ] as const;
 
 /**
  * Extract plain values from a Svelte 5 reactive props proxy.
- * Svelte 5 props may be a Proxy with getters; this reads each key safely.
+ *
+ * Svelte 5 passes props as a `Proxy` with getter traps. This function reads
+ * each requested key, invoking it if it is a function (Svelte 5 getter style),
+ * and collects defined values into a plain object.
+ *
+ * Properties that throw on access are silently skipped.
+ *
+ * @param props - The Svelte 5 reactive props proxy (or any object).
+ *   Returns an empty object if `props` is falsy or not an object.
+ * @param keys - Keys to extract. Defaults to {@link DEFAULT_PROP_KEYS}.
+ * @returns A plain object containing only the keys that resolved to
+ *   non-`undefined` values.
+ *
+ * @example
+ * ```ts
+ * const plain = extractPlainProps(svelteProps);
+ * // { entityId: 'abc', addonSlug: 'jira-sync', ... }
+ * ```
  */
 export function extractPlainProps(
   props: Record<string, unknown>,
@@ -37,15 +62,40 @@ export function extractPlainProps(
 }
 
 /**
- * Wraps a vanilla JS component factory into a Svelte 5 compatible component.
+ * Wrap a vanilla JS component factory into a Svelte 5 compatible component.
  *
- * Svelte 5 dynamic components call the component function as:
- *   Component(anchor_node, props)
- * where anchor_node is a DOM node and props is a reactive props object.
+ * Svelte 5 dynamic components are invoked as `Component(anchorNode, props)`.
+ * This wrapper handles:
+ * 1. Creating a full-size container `div` and inserting it before the anchor.
+ * 2. Extracting plain props from the Svelte reactive proxy.
+ * 3. Calling the factory with `{ target, props }`.
+ * 4. Returning a teardown function that calls `instance.destroy()` and removes the container.
  *
- * @param factory - A function that creates a component instance given { target, props }
- * @param propKeys - Keys to extract from the Svelte props proxy (defaults to common addon props)
- * @returns A function usable as a Svelte 5 dynamic component
+ * **Error boundary behavior:**
+ * - If the factory throws, an inline error fallback message is rendered instead
+ *   of propagating the error to the host application.
+ * - If `destroy()` throws during teardown, the error is swallowed silently.
+ *
+ * @remarks Browser-only -- manipulates the DOM directly.
+ *
+ * @param factory - A {@link ComponentFactory} that creates a component instance
+ *   given `{ target, props }`. Must return an object with a `destroy()` method.
+ * @param propKeys - Keys to extract from the Svelte props proxy.
+ *   Defaults to {@link DEFAULT_PROP_KEYS}.
+ * @returns A function compatible with Svelte 5's dynamic component protocol,
+ *   tagged with `$$typeof = Symbol.for('svelte.component')`.
+ *
+ * @example
+ * ```ts
+ * import { wrapVanillaComponent } from '@anthropic/shoehorn-sdk/frontend';
+ *
+ * const MyComponent = wrapVanillaComponent(({ target, props }) => {
+ *   target.innerHTML = `<div>Hello ${props.entityName}</div>`;
+ *   return { destroy() { target.innerHTML = ''; } };
+ * });
+ *
+ * export const tabs = [{ id: 'my-tab', label: 'My Tab', component: MyComponent }];
+ * ```
  */
 export function wrapVanillaComponent(
   factory: ComponentFactory,
@@ -64,11 +114,24 @@ export function wrapVanillaComponent(
     }
 
     const plainProps = extractPlainProps(props, propKeys);
-    const instance = factory({ target: container, props: plainProps });
+
+    let instance: { destroy(): void } | null = null;
+    try {
+      instance = factory({ target: container, props: plainProps });
+    } catch (err) {
+      // Error boundary: render fallback instead of crashing the host app
+      container.innerHTML =
+        '<div style="padding:8px;color:hsl(0 72% 51%);font-size:12px;">' +
+        'Addon component failed to load.</div>';
+    }
 
     // Return cleanup function (Svelte 5 component teardown)
     return () => {
-      instance.destroy();
+      try {
+        instance?.destroy();
+      } catch {
+        // Swallow destroy errors to prevent host app crashes
+      }
       container.remove();
     };
   }

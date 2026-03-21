@@ -5,9 +5,34 @@
  * Uses CSS custom properties from the host app's theme, so these
  * styles automatically adapt to dark/light mode and branding.
  *
- * Pattern: call injectStyles() once, then use sh-* class names in HTML.
+ * **CSS Variable Theming:**
+ * All colors reference CSS custom properties (`--card`, `--border`,
+ * `--muted-foreground`, `--primary`, etc.) with sensible light-mode
+ * fallback defaults. When the host app sets these variables (e.g. for
+ * dark mode), addon styles adapt automatically -- no extra work needed.
+ *
+ * **Usage pattern:** call {@link injectStyles} once at startup, then
+ * use `sh-*` class names in your HTML markup.
+ *
+ * Available class prefixes:
+ * - `.sh-widget`, `.sh-header`, `.sh-body` -- card layout
+ * - `.sh-table` -- data tables with sticky headers
+ * - `.sh-badge`, `.sh-link`, `.sh-btn`, `.sh-btn-ghost` -- inline elements
+ * - `.sh-input` -- form inputs
+ * - `.sh-text-*`, `.sh-font-*`, `.sh-truncate` -- text utilities
+ * - `.sh-empty`, `.sh-error` -- empty/error state containers
+ * - `.sh-skeleton`, `.sh-spinner` -- loading indicators
+ * - `.sh-divider` -- horizontal rule
+ *
+ * @module
  */
 
+/**
+ * Raw CSS string containing all `sh-*` addon style rules.
+ *
+ * Injected into the document by {@link injectStyles}. Can also be used
+ * directly if you need to embed styles in a shadow DOM or build pipeline.
+ */
 export const ADDON_STYLES = `
 /* Widget layout - matches shadcn Card: bg-card rounded-xl border shadow-sm */
 .sh-widget {
@@ -242,9 +267,29 @@ export const ADDON_STYLES = `
 /* Dark mode adjustments via CSS variables - automatic since we use var() everywhere */
 `;
 
+/** Tracks whether styles have already been injected into the current document. */
 let injected = false;
 
-/** Inject the sh-* CSS classes into the document head. Safe to call multiple times. */
+/**
+ * Inject the `sh-*` CSS classes into the document `<head>`.
+ *
+ * Creates a `<style data-addon-styles="shoehorn-sdk">` element containing
+ * {@link ADDON_STYLES} and appends it to `document.head`.
+ *
+ * **Idempotent:** safe to call multiple times -- subsequent calls are no-ops.
+ * The guard is module-scoped, so styles are injected at most once per page load.
+ *
+ * @remarks Browser-only -- requires `document.head`.
+ *
+ * @example
+ * ```ts
+ * import { injectStyles } from '@anthropic/shoehorn-sdk/frontend';
+ *
+ * // Call once during addon initialization
+ * injectStyles();
+ * injectStyles(); // no-op, styles already present
+ * ```
+ */
 export function injectStyles(): void {
   if (injected) return;
   const style = document.createElement('style');

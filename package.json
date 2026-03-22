@@ -45,6 +45,9 @@
     "build": "tsc",
     "check": "tsc --noEmit",
     "clean": "rm -rf dist",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "prepack": "npm run clean && npm run build",
     "pack:check": "npm pack --dry-run"
   },
@@ -56,6 +59,8 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "typescript": "^5.7.0"
+    "happy-dom": "^20.8.4",
+    "typescript": "^5.7.0",
+    "vitest": "^4.1.0"
   }
 }

@@ -121,7 +121,7 @@ Every addon needs a manifest that declares its metadata, permissions, and extens
 
 Key fields:
 - **`permissions.network`** - URLs the addon is allowed to call (enforced at runtime)
-- **`permissions.shoehorn`** - Platform API scopes (`entities:read`, `entities:write`, `secrets:read`)
+- **`permissions.shoehorn`** - Platform API scopes (`entities:read`, `entities:write`, `secrets:read`, `cache:read`, `cache:write`, `events:publish`, `events:subscribe`, `db:read`, `search:read`, `kv:read`, `kv:write`, `notifications:send`)
 - **`sync.schedule`** - Cron expression for background sync
 - **`sync.function`** - Exported function name the runtime calls
 - **`config`** - Admin-configurable settings (shown in the addon settings UI)
@@ -736,21 +736,30 @@ curl http://localhost:8080/api/v1/admin/addons/my-addon/secrets \
 
 ```
                   Shoehorn Platform
-                  ┌─────────────────────────────────┐
- manifest.json ──>│  Addon Registry                  │
-                  │                                   │
- dist/addon.js ──>│  QuickJS VM (backend sandbox)     │
-                  │    ctx.log / ctx.config / ctx.http │
-                  │    ctx.entities / ctx.secrets      │
-                  │                                   │
- dist/frontend.js>│  Browser (addon loader)           │
-                  │    Svelte 5 host app              │
-                  │    wrapVanillaComponent bridge     │
-                  └─────────────────────────────────┘
+                  ┌──────────────────────────────────────────────┐
+ manifest.json ──>│  Addon Registry                               │
+                  │                                                │
+ dist/addon.js ──>│  QuickJS VM (backend sandbox)                  │
+                  │    ctx.log / ctx.config / ctx.http              │
+                  │    ctx.entities / ctx.secrets / ctx.addon       │
+                  │    ctx.cache    (Valkey/Redis)                  │
+                  │    ctx.events   (Redpanda/Kafka)                │
+                  │    ctx.db       (PostgreSQL read-only)          │
+                  │    ctx.search   (Meilisearch)                   │
+                  │    ctx.kv       (PostgreSQL JSONB)              │
+                  │    ctx.notifications (platform push)            │
+                  │                                                │
+ dist/frontend.js>│  Browser (addon loader)                        │
+                  │    Svelte 5 host app                           │
+                  │    wrapVanillaComponent bridge                  │
+                  └──────────────────────────────────────────────┘
 
 Backend code runs in an isolated QuickJS VM per addon.
 Frontend code is dynamically imported as ESM by the host app.
 The two bundles communicate via REST endpoints under /api/v1/addons/{slug}/*.
+
+Adapters (cache, events, db, search, kv, notifications) are permission-gated:
+they are only injected into the VM when declared in the manifest's permissions.
 ```
 
 ---
@@ -769,18 +778,44 @@ The two bundles communicate via REST endpoints under /api/v1/addons/{slug}/*.
 | `ctx.addon` | *(always available)* | Addon metadata (read-only). `ctx.addon.id` |
 | `btoa()` | *(always available)* | Base64 encoding (Go-native polyfill, handles edge cases correctly) |
 
-### Planned (not yet wired)
+### Adapters (optional, permission-gated)
 
-These host functions are implemented on the backend but not yet exposed to addons:
+These adapters are available on `ctx` when the addon declares the corresponding permission scope in the manifest. They are `undefined` if the permission is not declared.
 
-| API | Description | Use case |
-|-----|-------------|----------|
-| `ctx.cache` | Valkey/Redis cache (get/set/delete with TTL) | Caching API responses, deduplication |
-| `ctx.events` | Redpanda/Kafka event bus (publish/subscribe) | Emitting events for other services to consume |
-| `ctx.db` | Direct PostgreSQL queries (read-only, tenant-scoped) | Custom queries against platform data |
-| `ctx.search` | Meilisearch full-text search | Searching indexed platform data |
+| API | Description | Permission | Use case |
+|-----|-------------|------------|----------|
+| `ctx.cache` | Valkey/Redis cache (get/set/delete with TTL) | `cache:read`, `cache:write` | Caching API responses, deduplication |
+| `ctx.events` | Redpanda/Kafka event bus (publish/subscribe) | `events:publish`, `events:subscribe` | Emitting events, reacting to platform changes |
+| `ctx.db` | PostgreSQL queries (read-only, tenant-scoped) | `db:read` | Custom queries against platform data |
+| `ctx.search` | Meilisearch full-text search | `search:read` | Searching indexed platform data |
+| `ctx.kv` | Persistent key-value store (PostgreSQL JSONB) | `kv:read`, `kv:write` | Sync cursors, addon state, per-entity data |
+| `ctx.notifications` | Platform notification sender | `notifications:send` | Alerting users on SLA breaches, deployments |
 
-> These will be added in future releases. If your addon needs one of these capabilities, open an issue or use `ctx.http` to call the platform API as a workaround.
+```typescript
+// Cache example
+const cached = ctx.cache?.get<MyData>("api-result");
+if (!cached) {
+  const resp = ctx.http.request<MyData>("GET", "https://api.example.com/data");
+  ctx.cache?.set("api-result", resp.body, 300); // 5 min TTL
+}
+
+// KV store example (persistent, no TTL)
+const cursor = ctx.kv?.get<string>("sync-cursor") ?? "0";
+// ... sync from cursor ...
+ctx.kv?.set("sync-cursor", newCursor);
+
+// Events example
+ctx.events?.publish("deployments", { service: "api", version: "1.2.3" });
+
+// DB example (read-only, parameterized queries)
+const result = ctx.db?.query("SELECT id, name FROM services WHERE owner = $1", ["team-a"]);
+
+// Search example
+const hits = ctx.search?.search("entities", "payment", { filter: "type = 'service'", limit: 20 });
+
+// Notifications example
+ctx.notifications?.send("user-123", "SLA Breach", "Response time > 500ms", { level: "warning" });
+```
 
 ### QuickJS sandbox limitations
 
@@ -855,6 +890,8 @@ function handleSync(): SyncResult {
 
 #### Available Types
 
+**Core:**
+
 | Type | Description |
 |------|-------------|
 | `AddonContext` | The full `ctx` global shape |
@@ -869,10 +906,30 @@ function handleSync(): SyncResult {
 | `EntityListFilter` | Filter for listing entities |
 | `EntityListResult` | Result from entity list |
 | `AddonSecrets` | `ctx.secrets` read operations |
+| `AddonMetadata` | `ctx.addon` read-only metadata |
 | `RouteRequest` | Incoming route handler request |
 | `RouteResponse` | Route handler response |
 | `SyncResult` | Sync function result |
 | `EntityType` | Valid entity type union (`service`, `library`, `website`, `api`, `resource`, `team`, `component`, `system`) |
+
+**Adapters:**
+
+| Type | Description |
+|------|-------------|
+| `AddonCache` | `ctx.cache` — ephemeral cache (get/set/delete/has with TTL) |
+| `AddonEvents` | `ctx.events` — event bus (publish/subscribe) |
+| `AddonEvent` | Event payload shape (topic, key, payload, timestamp) |
+| `EventHandler` | Callback for `ctx.events.subscribe()` |
+| `AddonDb` | `ctx.db` — read-only SQL queries |
+| `DbQueryResult` | Query result (rows + rowCount) |
+| `AddonSearch` | `ctx.search` — full-text search |
+| `SearchResult` | Search result (hits + totalHits) |
+| `SearchHit` | Single search match (id, score, fields) |
+| `SearchOptions` | Search parameters (limit, offset, filter, sort) |
+| `AddonKv` | `ctx.kv` — persistent key-value store |
+| `AddonNotifications` | `ctx.notifications` — notification sender |
+| `NotificationLevel` | `'info' \| 'warning' \| 'error'` |
+| `NotificationOptions` | Notification options (level, url, entityId) |
 
 ### Frontend Helpers
 
@@ -887,35 +944,118 @@ import { injectStyles } from '@shoehorn/addon-sdk/frontend';
 injectStyles();
 ```
 
+**Layout & Card:**
+
 | Class | Description |
 |-------|-------------|
 | `sh-widget` | Card container (border, shadow, rounded) |
-| `sh-header` | Card header with flex layout |
-| `sh-header-left` | Header left section with icon + title |
-| `sh-header-icon` | Icon container in header |
-| `sh-header-title` | 18px semibold title |
-| `sh-header-subtitle` | 14px muted subtitle |
+| `sh-header` / `sh-header-left` / `sh-header-icon` | Card header with flex layout |
+| `sh-header-title` / `sh-header-subtitle` | Header text (18px semibold / 14px muted) |
 | `sh-body` | Scrollable card body |
-| `sh-table` | Styled table with sticky headers |
-| `sh-table th[data-sort]` | Sortable column header (adds cursor) |
+| `sh-table` / `sh-table th[data-sort]` | Styled table with sticky headers, sortable columns |
+| `sh-divider` | Horizontal rule |
+
+**Buttons:**
+
+| Class | Description |
+|-------|-------------|
+| `sh-btn` | Default button (muted background) |
+| `sh-btn-primary` | Primary button (blue) |
+| `sh-btn-destructive` | Destructive button (red) |
+| `sh-btn-outline` | Outline button (bordered) |
+| `sh-btn-ghost` | Ghost/transparent button |
+| `sh-btn-sm` / `sh-btn-lg` / `sh-btn-icon` | Button sizes (32px / 40px / 36x36 icon) |
+
+**Inline Elements:**
+
+| Class | Description |
+|-------|-------------|
 | `sh-badge sh-badge-{color}` | Colored badges (red/orange/yellow/green/blue/gray) |
 | `sh-link` | Styled link |
-| `sh-btn` | Solid button |
-| `sh-btn-ghost` | Ghost/transparent button |
-| `sh-input` | Form input field |
-| `sh-divider` | Horizontal rule |
-| `sh-empty` | Empty state container |
-| `sh-empty-title` / `sh-empty-desc` | Empty state text |
-| `sh-error` | Error state container |
-| `sh-error-title` / `sh-error-desc` | Error state text |
+| `sh-tag` / `sh-tag-remove` | Removable tag/chip (pill-shaped) |
+
+**Form Controls:**
+
+| Class | Description |
+|-------|-------------|
+| `sh-label` | Form label (14px medium) |
+| `sh-input` | Text input field |
+| `sh-select` | Dropdown select (with chevron) |
+| `sh-textarea` | Multi-line text input |
+| `sh-checkbox` / `sh-radio` | Checkbox and radio inputs |
+| `sh-toggle` / `sh-toggle-on` | Toggle switch (pill-shaped) |
+| `sh-form-group` | Vertical form field wrapper |
+| `sh-form-hint` / `sh-form-error` | Help text / error message (11px) |
+| `sh-input-group` / `sh-input-addon` | Input with prefix/suffix addon |
+
+**Navigation:**
+
+| Class | Description |
+|-------|-------------|
+| `sh-tabs` / `sh-tab` / `sh-tab-active` | Segmented tab bar (pill style) |
+| `sh-breadcrumbs` / `sh-breadcrumb` / `sh-breadcrumb-current` | Breadcrumb navigation |
+| `sh-pagination` / `sh-page-btn` / `sh-page-btn-active` | Pagination controls |
+
+**Data Display:**
+
+| Class | Description |
+|-------|-------------|
+| `sh-avatar` / `sh-avatar-sm` / `sh-avatar-lg` | Avatar (32/24/40px, rounded-15%) |
+| `sh-kv-list` / `sh-kv-key` / `sh-kv-value` | Key-value pair grid |
+| `sh-stat` / `sh-stat-value` / `sh-stat-label` | Stat/metric card |
+| `sh-stat-delta-up` / `sh-stat-delta-down` | Delta indicator (green/red) |
+
+**Feedback:**
+
+| Class | Description |
+|-------|-------------|
+| `sh-alert sh-alert-{info,warning,error,success}` | Alert boxes with color variants |
+| `sh-alert-title` / `sh-alert-desc` | Alert text |
+| `sh-progress` / `sh-progress-bar` / `sh-progress-sm` | Progress bar (8px / 4px) |
+
+**States & Loading:**
+
+| Class | Description |
+|-------|-------------|
+| `sh-empty` / `sh-empty-title` / `sh-empty-desc` | Empty state container |
+| `sh-error` / `sh-error-title` / `sh-error-desc` | Error state container |
 | `sh-skeleton` | Loading skeleton placeholder (animated) |
 | `sh-spinner` / `sh-spinner-lg` | Loading spinner (16px / 24px) |
-| `sh-text-muted` | Muted text color |
-| `sh-text-foreground` | Default text color |
-| `sh-text-sm` / `sh-text-xs` | Small text (12px / 11px) |
-| `sh-font-medium` | Font weight 500 |
+
+**Overlays:**
+
+| Class | Description |
+|-------|-------------|
+| `sh-overlay` | Modal backdrop (fixed, semi-transparent) |
+| `sh-dialog` / `sh-dialog-title` / `sh-dialog-desc` / `sh-dialog-footer` | Modal dialog |
+| `sh-tooltip` | CSS-only tooltip (via `data-tooltip` attribute) |
+| `sh-dropdown` / `sh-dropdown-item` / `sh-dropdown-separator` | Dropdown menu |
+
+**Text Utilities:**
+
+| Class | Description |
+|-------|-------------|
+| `sh-text-muted` / `sh-text-foreground` / `sh-text-primary` / `sh-text-destructive` | Text colors |
+| `sh-text-sm` / `sh-text-xs` / `sh-text-lg` | Text sizes (12/11/18px) |
+| `sh-font-medium` / `sh-font-semibold` / `sh-font-bold` | Font weights (500/600/700) |
 | `sh-truncate` | Truncate with ellipsis (max 300px) |
+| `sh-text-center` / `sh-text-right` / `sh-text-left` | Text alignment |
 | `sh-type-bug` / `sh-type-story` / `sh-type-epic` / `sh-type-task` | Issue type colors |
+
+**Layout Utilities:**
+
+| Class | Description |
+|-------|-------------|
+| `sh-flex` / `sh-flex-col` / `sh-flex-wrap` / `sh-flex-1` | Flex container variants |
+| `sh-items-center` / `sh-items-start` / `sh-items-end` | Align items |
+| `sh-justify-center` / `sh-justify-between` / `sh-justify-end` | Justify content |
+| `sh-gap-{1..8}` | Gap utilities (4px increments) |
+| `sh-grid` / `sh-grid-{2,3,4}` | Grid layouts |
+| `sh-p-{0..6}` / `sh-px-{2,4}` / `sh-py-{2,4}` | Padding |
+| `sh-m-0` / `sh-mt-{1,2,4}` / `sh-mb-{2,4}` / `sh-ml-auto` | Margin |
+| `sh-w-full` / `sh-h-full` / `sh-max-w-{sm,md,lg}` | Sizing |
+| `sh-rounded` / `sh-rounded-full` / `sh-border` / `sh-shadow-sm` | Decoration |
+| `sh-overflow-hidden` / `sh-overflow-auto` / `sh-hidden` / `sh-sr-only` | Visibility
 
 #### Component Wrapper
 
@@ -961,30 +1101,83 @@ timeAgo('2026-03-17T10:30:00Z')            // "2h ago"
 
 ### Testing
 
-Mock the `ctx` object for unit testing addon logic without the QuickJS sandbox:
+Mock the `ctx` object for unit testing addon logic without the QuickJS sandbox.
+
+The mock always injects **all adapters** (cache, events, db, search, kv, notifications) regardless of permissions, so your tests can exercise them without manifest configuration.
 
 ```typescript
 import { createMockCtx } from '@shoehorn/addon-sdk/testing';
 
-const { ctx, logs, httpRequests, entityOps, mockHttpResponse } = createMockCtx({
+const {
+  ctx,
+  logs, httpRequests, entityOps,       // core captures
+  cacheOps, eventOps, dbOps,           // adapter captures
+  searchOps, kvOps, notificationOps,
+  mockHttpResponse, mockDbResult, mockSearchResult,
+} = createMockCtx({
   config: { base_url: 'https://api.example.com' },
   secrets: { api_key: 'test-key' },
   entities: [
     { serviceId: 'svc-1', name: 'Existing', type: 'service', createdAt: '', updatedAt: '' },
   ],
+  cache: { 'cached-key': { data: 'from-cache' } },  // seed the cache
+  kv: { 'sync-cursor': '2026-01-01' },               // seed the KV store
 });
 
-// Register mock HTTP responses
+// Mock HTTP responses
 mockHttpResponse(
   (method, url) => url.includes('/items'),
   { status: 200, body: { items: [] }, headers: {} },
 );
 
+// Mock DB query results
+mockDbResult(
+  (sql) => sql.includes('services'),
+  { rows: [{ id: 'svc-1', name: 'API' }], rowCount: 1 },
+);
+
+// Mock search results
+mockSearchResult(
+  (index, query) => index === 'entities',
+  { hits: [{ id: 'svc-1', score: 1.0, fields: { name: 'API' } }], totalHits: 1, query: 'api' },
+);
+
 // Assign to globalThis to simulate the QuickJS runtime
 (globalThis as any).ctx = ctx;
 
-// Call your addon functions, then assert against logs/httpRequests/entityOps
+// Call your addon functions, then assert:
+// expect(cacheOps).toContainEqual({ op: 'get', key: 'cached-key' });
+// expect(kvOps).toContainEqual({ op: 'set', key: 'sync-cursor', value: '2026-03-22' });
+// expect(notificationOps).toHaveLength(1);
 ```
+
+#### Available capture arrays
+
+| Array | Captures |
+|-------|----------|
+| `logs` | All `ctx.log.*()` calls |
+| `httpRequests` | All `ctx.http.request()` calls |
+| `entityOps` | All `ctx.entities.*()` calls |
+| `cacheOps` | All `ctx.cache.*()` calls |
+| `eventOps` | All `ctx.events.*()` calls |
+| `dbOps` | All `ctx.db.query()` calls |
+| `searchOps` | All `ctx.search.search()` calls |
+| `kvOps` | All `ctx.kv.*()` calls |
+| `notificationOps` | All `ctx.notifications.*()` calls |
+
+#### Mock matchers
+
+| Method | Matches |
+|--------|---------|
+| `mockHttpResponse(matcher, response)` | HTTP requests by method + URL |
+| `mockHttpError(matcher, error)` | HTTP requests (throws error) |
+| `mockDbResult(matcher, result)` | DB queries by SQL string |
+| `mockSearchResult(matcher, result)` | Search queries by index + query |
+
+#### Reset helpers
+
+- `reset()` — clears all capture arrays, keeps matchers and store data
+- `resetAll()` — clears everything: captures, matchers, entity/cache/kv stores
 
 ---
 

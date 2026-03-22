@@ -162,8 +162,8 @@ export function sync(): { synced: number; total?: number; error?: string } {
 
     const resp = ctx.http.request('GET', url, { headers });
 
-    ctx.log.info('URL=' + url);
-    ctx.log.info('Jira status=' + resp.status + ' bodyType=' + typeof resp.body + ' bodyKeys=' + Object.keys(resp.body || {}).join(','));
+    ctx.log.debug('URL=' + url);
+    ctx.log.debug('Jira status=' + resp.status + ' bodyType=' + typeof resp.body + ' bodyKeys=' + Object.keys(resp.body || {}).join(','));
 
     if (resp.status !== 200) {
       ctx.log.error('Jira API returned ' + resp.status);
@@ -172,7 +172,7 @@ export function sync(): { synced: number; total?: number; error?: string } {
 
     const data = resp.body;
     const issues = data.issues || [];
-    ctx.log.info('Issues found: ' + issues.length + ', isLast: ' + (data as any).isLast);
+    ctx.log.debug('Issues found: ' + issues.length);
     let synced = 0;
 
     for (let i = 0; i < issues.length; i++) {

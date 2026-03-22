@@ -14,3 +14,4 @@ export type {
 export { injectStyles, ADDON_STYLES } from './styles.js';
 export { wrapVanillaComponent, extractPlainProps, DEFAULT_PROP_KEYS } from './component.js';
 export { esc, h, badge, link, skeletons, timeAgo } from './html.js';
+export type { BadgeVariant } from './html.js';

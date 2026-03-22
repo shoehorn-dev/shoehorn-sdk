@@ -30,6 +30,7 @@ jobs:
         with:
           node-version: '24'
           check-latest: true
+          cache: 'npm'
           registry-url: 'https://registry.npmjs.org'
 
       - name: Verify trusted publishing prerequisites
@@ -43,6 +44,17 @@ jobs:
 
       - name: Type check
         run: npm run check
+
+      - name: Run tests
+        run: npm test
+
+      - name: Verify release tag matches package version
+        run: |
+          PKG_VERSION="v$(node -e "process.stdout.write(require('./package.json').version)")"
+          if [ "$PKG_VERSION" != "${{ github.event.release.tag_name }}" ]; then
+            echo "::error::Release tag ${{ github.event.release.tag_name }} does not match package.json version $PKG_VERSION"
+            exit 1
+          fi
 
       - name: Review package contents
         run: npm pack --dry-run

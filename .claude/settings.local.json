@@ -5,7 +5,11 @@
       "Bash(cp /c/Users/check/projects/shoehorn-dev/addons/jira-sync/package.json /c/Users/check/projects/shoehorn-dev/sdk/examples/jira-sync/)",
       "Bash(cp /c/Users/check/projects/shoehorn-dev/addons/jira-sync/tsconfig.json /c/Users/check/projects/shoehorn-dev/sdk/examples/jira-sync/)",
       "Bash(cp /c/Users/check/projects/shoehorn-dev/addons/jira-sync/esbuild.config.mjs /c/Users/check/projects/shoehorn-dev/sdk/examples/jira-sync/)",
-      "Bash(cp /c/Users/check/projects/shoehorn-dev/addons/jira-sync/src/index.ts /c/Users/check/projects/shoehorn-dev/sdk/examples/jira-sync/src/)"
+      "Bash(cp /c/Users/check/projects/shoehorn-dev/addons/jira-sync/src/index.ts /c/Users/check/projects/shoehorn-dev/sdk/examples/jira-sync/src/)",
+      "Bash(find /c/Users/check/.claude/plugins -path */.claude/agents/* -type f -name *.md)",
+      "Bash(npm view:*)",
+      "Bash(npm test:*)",
+      "Bash(npx tsc:*)"
     ]
   }
 }

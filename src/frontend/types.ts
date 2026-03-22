@@ -135,7 +135,7 @@ export interface AddonSetupContext {
  * @example
  * ```ts
  * // frontend.ts
- * import type { AddonBundleExports } from '@anthropic/shoehorn-sdk/frontend';
+ * import type { AddonBundleExports } from '@shoehorn/addon-sdk/frontend';
  *
  * export const tabs: AddonBundleExports['tabs'] = [ ... ];
  * export const widgets: AddonBundleExports['widgets'] = [ ... ];

@@ -203,7 +203,7 @@ describe('createMockCtx', () => {
         name: 'New',
         type: 'service',
       });
-      expect(result.status).toBe('ok');
+      expect(result.status).toBe('created');
       expect(result.entity.serviceId).toBe('new-1');
       expect(result.entity.createdAt).toBeTruthy();
       expect(result.entity.updatedAt).toBeTruthy();
@@ -222,14 +222,13 @@ describe('createMockCtx', () => {
       const entities = [makeEntity({ serviceId: 'svc-1' })];
       const { ctx } = createMockCtx({ entities });
       const result = ctx.entities.delete('svc-1');
-      expect(result.status).toBe('ok');
+      expect(result.status).toBe('deleted');
       expect(entities).toHaveLength(0);
     });
 
-    it('delete() is idempotent for missing entity', () => {
+    it('delete() throws for missing entity', () => {
       const { ctx } = createMockCtx();
-      const result = ctx.entities.delete('nonexistent');
-      expect(result.status).toBe('ok');
+      expect(() => ctx.entities.delete('nonexistent')).toThrow('Entity not found: nonexistent');
     });
   });
 

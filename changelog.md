@@ -8,7 +8,30 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ### Added
 
-- Placeholder for upcoming SDK additions.
+- **Backend adapters** — six new optional `ctx` sub-objects, permission-gated via manifest:
+  - `ctx.cache` (`AddonCache`) — Valkey/Redis ephemeral cache with TTL (get, set, delete, has).
+  - `ctx.events` (`AddonEvents`) — Redpanda/Kafka event bus (publish, subscribe).
+  - `ctx.db` (`AddonDb`) — PostgreSQL read-only, tenant-scoped queries with parameterized SQL.
+  - `ctx.search` (`AddonSearch`) — Meilisearch full-text search with filtering and pagination.
+  - `ctx.kv` (`AddonKv`) — Persistent key-value store backed by PostgreSQL JSONB (get, set, delete, list, has).
+  - `ctx.notifications` (`AddonNotifications`) — Platform notification sender (send to user, broadcast to team).
+- **Testing mocks** — `createMockCtx()` now includes in-memory mock implementations for all six adapters with:
+  - Captured operation arrays: `cacheOps`, `eventOps`, `dbOps`, `searchOps`, `kvOps`, `notificationOps`.
+  - Seed data support for `cache` and `kv` stores via `MockCtxOptions`.
+  - Matcher registration: `mockDbResult()` for SQL queries, `mockSearchResult()` for search queries.
+  - `reset()` and `resetAll()` extended to cover all new adapters.
+- **CSS components** — expanded the `ADDON_STYLES` bundle with new `sh-*` classes:
+  - Navigation: `sh-tabs`, `sh-tab`, `sh-breadcrumbs`, `sh-pagination`.
+  - Feedback: `sh-alert` (info/warning/error/success), `sh-progress`.
+  - Data display: `sh-avatar` (rounded-15% matching host app), `sh-kv-list`, `sh-stat`, `sh-tag`.
+  - Forms: `sh-label`, `sh-select`, `sh-textarea`, `sh-checkbox`, `sh-radio`, `sh-toggle`, `sh-form-group`.
+  - Overlays: `sh-overlay`, `sh-dialog`, `sh-tooltip`, `sh-dropdown`.
+  - Buttons: `sh-btn-primary`, `sh-btn-destructive`, `sh-btn-outline`, `sh-btn-sm/lg/icon`.
+  - Layout utilities: `sh-flex`, `sh-grid`, `sh-gap-*`, `sh-p-*`, `sh-m-*`, sizing, and misc.
+
+### Fixed
+
+- CSS fallback values for `--foreground`, `--muted-foreground`, and `--border` updated to match host app's actual theme values.
 
 ## [0.1.0] - 2026-03-17
 

@@ -402,6 +402,382 @@ export interface AddonMetadata {
 }
 
 // ---------------------------------------------------------------------------
+// Cache types
+// ---------------------------------------------------------------------------
+
+/**
+ * Ephemeral key-value cache available as `ctx.cache`.
+ *
+ * Backed by Valkey/Redis on the Go host. Keys are automatically namespaced
+ * by addon ID — addons cannot read or write other addons' cache entries.
+ *
+ * Requires the `cache` permission scope (`cache:read`, `cache:write`) to be
+ * declared in the addon manifest.
+ *
+ * @example
+ * ```ts
+ * // Cache an API response for 5 minutes
+ * const cached = ctx.cache.get<MyData>("api-result");
+ * if (!cached) {
+ *   const resp = ctx.http.request<MyData>("GET", "https://api.example.com/data");
+ *   ctx.cache.set("api-result", resp.body, 300);
+ * }
+ * ```
+ */
+export interface AddonCache {
+  /**
+   * Retrieve a cached value by key.
+   *
+   * @typeParam T - Expected shape of the cached value.
+   * @param key - Cache key.
+   * @returns The cached value, or `null` if the key does not exist or has expired.
+   */
+  get<T = unknown>(key: string): T | null;
+
+  /**
+   * Store a value in the cache.
+   *
+   * @param key - Cache key.
+   * @param value - Value to cache (must be JSON-serializable).
+   * @param ttlSeconds - Time-to-live in seconds. If omitted, the platform
+   *   default TTL applies (typically 1 hour).
+   */
+  set(key: string, value: unknown, ttlSeconds?: number): void;
+
+  /**
+   * Remove a key from the cache.
+   *
+   * @param key - Cache key to delete. No-op if the key does not exist.
+   */
+  delete(key: string): void;
+
+  /**
+   * Check whether a key exists in the cache.
+   *
+   * @param key - Cache key.
+   * @returns `true` if the key exists and has not expired.
+   */
+  has(key: string): boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Event types
+// ---------------------------------------------------------------------------
+
+/**
+ * An event received from or published to the platform event bus.
+ */
+export interface AddonEvent {
+  /** Topic the event was published to. */
+  topic: string;
+  /** Optional partition key for ordered delivery. */
+  key?: string;
+  /** Event payload (JSON-serializable). */
+  payload: unknown;
+  /** ISO-8601 timestamp when the event was produced. */
+  timestamp: string;
+}
+
+/**
+ * Handler function invoked when an event is received on a subscribed topic.
+ *
+ * Registered via {@link AddonEvents.subscribe}. The Go host invokes registered
+ * handlers during sync runs or route handling when events are pending.
+ */
+export type EventHandler = (event: AddonEvent) => void;
+
+/**
+ * Platform event bus available as `ctx.events`.
+ *
+ * Backed by Redpanda/Kafka on the Go host. Addons can publish events for
+ * other services to consume and subscribe to topics to react to platform
+ * events (e.g. entity changes, deployments).
+ *
+ * Requires the `events` permission scope (`events:publish`, `events:subscribe`)
+ * to be declared in the addon manifest.
+ *
+ * @example
+ * ```ts
+ * // Publish a deployment event
+ * ctx.events.publish("deployments", { service: "api", version: "1.2.3" });
+ *
+ * // Subscribe to entity change events
+ * ctx.events.subscribe("entity.updated", (event) => {
+ *   ctx.log.info("entity changed", { payload: event.payload });
+ * });
+ * ```
+ */
+export interface AddonEvents {
+  /**
+   * Publish an event to a topic.
+   *
+   * @param topic - Topic name.
+   * @param payload - Event payload (must be JSON-serializable).
+   * @param key - Optional partition key for ordered delivery within a key.
+   */
+  publish(topic: string, payload: unknown, key?: string): void;
+
+  /**
+   * Subscribe to events on a topic.
+   *
+   * In the synchronous QuickJS sandbox, the Go host buffers events and
+   * delivers them to registered handlers during sync runs or route handling.
+   *
+   * @param topic - Topic name to subscribe to.
+   * @param handler - Callback invoked for each event received.
+   */
+  subscribe(topic: string, handler: EventHandler): void;
+}
+
+// ---------------------------------------------------------------------------
+// Database types
+// ---------------------------------------------------------------------------
+
+/**
+ * Result returned by {@link AddonDb.query}.
+ */
+export interface DbQueryResult {
+  /** Array of row objects with column names as keys. */
+  rows: Record<string, unknown>[];
+  /** Number of rows returned. */
+  rowCount: number;
+}
+
+/**
+ * Read-only database access available as `ctx.db`.
+ *
+ * Backed by PostgreSQL on the Go host. All queries are tenant-scoped and
+ * read-only — the host enforces query timeouts and blocks DDL/DML statements.
+ * Use parameterized queries to prevent SQL injection.
+ *
+ * Requires the `db:read` permission scope to be declared in the addon manifest.
+ *
+ * @example
+ * ```ts
+ * const result = ctx.db.query(
+ *   "SELECT id, name FROM services WHERE owner = $1 LIMIT $2",
+ *   ["platform-team", 10]
+ * );
+ * ctx.log.info(`found ${result.rowCount} services`);
+ * for (const row of result.rows) {
+ *   ctx.log.info("service", { id: row.id, name: row.name });
+ * }
+ * ```
+ */
+export interface AddonDb {
+  /**
+   * Execute a read-only SQL query with optional parameterized values.
+   *
+   * @param sql - SQL query string. Use `$1`, `$2`, etc. for parameter placeholders.
+   * @param params - Optional array of parameter values bound to placeholders.
+   * @returns A {@link DbQueryResult} containing the matched rows and row count.
+   * @throws Will throw if the query is not read-only, times out, or contains
+   *   syntax errors.
+   */
+  query(sql: string, params?: unknown[]): DbQueryResult;
+}
+
+// ---------------------------------------------------------------------------
+// Search types
+// ---------------------------------------------------------------------------
+
+/**
+ * A single search hit returned by {@link AddonSearch.search}.
+ */
+export interface SearchHit {
+  /** Unique identifier of the matched document. */
+  id: string;
+  /** Relevance score (higher is more relevant). */
+  score: number;
+  /** Document fields included in the search response. */
+  fields: Record<string, unknown>;
+}
+
+/**
+ * Result returned by {@link AddonSearch.search}.
+ */
+export interface SearchResult {
+  /** Array of matching documents ordered by relevance. */
+  hits: SearchHit[];
+  /** Total number of matching documents (ignoring `limit`/`offset`). */
+  totalHits: number;
+  /** The original query string. */
+  query: string;
+}
+
+/**
+ * Options for {@link AddonSearch.search}.
+ */
+export interface SearchOptions {
+  /** Maximum number of hits to return. */
+  limit?: number;
+  /** Number of hits to skip (for pagination). */
+  offset?: number;
+  /** Filter expression (Meilisearch filter syntax). */
+  filter?: string;
+  /** Sort expressions (e.g. `["name:asc", "updatedAt:desc"]`). */
+  sort?: string[];
+}
+
+/**
+ * Full-text search available as `ctx.search`.
+ *
+ * Backed by Meilisearch on the Go host. Searches are scoped to the tenant's
+ * indexes. Use this to power search-over-catalog UX in addon widgets.
+ *
+ * Requires the `search:read` permission scope to be declared in the addon manifest.
+ *
+ * @example
+ * ```ts
+ * const result = ctx.search.search("entities", "payment", {
+ *   filter: "type = 'service'",
+ *   limit: 20,
+ * });
+ * ctx.log.info(`found ${result.totalHits} matches`);
+ * ```
+ */
+export interface AddonSearch {
+  /**
+   * Search an index with a query string and optional filters.
+   *
+   * @param index - Name of the Meilisearch index to search.
+   * @param query - Full-text search query.
+   * @param options - Optional search parameters (limit, offset, filter, sort).
+   * @returns A {@link SearchResult} containing matching hits and total count.
+   */
+  search(index: string, query: string, options?: SearchOptions): SearchResult;
+}
+
+// ---------------------------------------------------------------------------
+// Key-value store types
+// ---------------------------------------------------------------------------
+
+/**
+ * Persistent key-value store available as `ctx.kv`.
+ *
+ * Backed by PostgreSQL JSONB on the Go host. Unlike {@link AddonCache}, data
+ * in the KV store persists across addon runs with no TTL. Keys are automatically
+ * namespaced by addon ID.
+ *
+ * Use this to store sync cursors, last-run timestamps, per-entity addon data,
+ * or any state that must survive across invocations.
+ *
+ * Requires the `kv` permission scope (`kv:read`, `kv:write`) to be declared
+ * in the addon manifest.
+ *
+ * @example
+ * ```ts
+ * // Store and retrieve a sync cursor
+ * const cursor = ctx.kv.get<string>("sync-cursor") ?? "0";
+ * // ... perform sync from cursor ...
+ * ctx.kv.set("sync-cursor", newCursor);
+ * ```
+ */
+export interface AddonKv {
+  /**
+   * Retrieve a stored value by key.
+   *
+   * @typeParam T - Expected shape of the stored value.
+   * @param key - Storage key.
+   * @returns The stored value, or `null` if the key does not exist.
+   */
+  get<T = unknown>(key: string): T | null;
+
+  /**
+   * Store a value persistently.
+   *
+   * @param key - Storage key.
+   * @param value - Value to store (must be JSON-serializable).
+   */
+  set(key: string, value: unknown): void;
+
+  /**
+   * Remove a key from the store.
+   *
+   * @param key - Storage key to delete. No-op if the key does not exist.
+   */
+  delete(key: string): void;
+
+  /**
+   * List stored key names, optionally filtered by prefix.
+   *
+   * @param prefix - If provided, only keys starting with this prefix are returned.
+   * @returns An array of matching key names.
+   */
+  list(prefix?: string): string[];
+
+  /**
+   * Check whether a key exists in the store.
+   *
+   * @param key - Storage key.
+   * @returns `true` if the key exists.
+   */
+  has(key: string): boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Notification types
+// ---------------------------------------------------------------------------
+
+/** Severity level for platform notifications. */
+export type NotificationLevel = 'info' | 'warning' | 'error';
+
+/**
+ * Options for {@link AddonNotifications.send} and {@link AddonNotifications.broadcast}.
+ */
+export interface NotificationOptions {
+  /** Notification severity. Defaults to `'info'`. */
+  level?: NotificationLevel;
+  /** Deep link URL within the platform (opens when the notification is clicked). */
+  url?: string;
+  /** Associate the notification with a specific entity by its service ID. */
+  entityId?: string;
+}
+
+/**
+ * Platform notification sender available as `ctx.notifications`.
+ *
+ * Send in-app notifications to specific users or broadcast to all team members.
+ * The Go host handles delivery (in-app notification center, email digest, etc.).
+ *
+ * Requires the `notifications:send` permission scope to be declared in the
+ * addon manifest.
+ *
+ * @example
+ * ```ts
+ * // Alert a specific user about an SLA breach
+ * ctx.notifications.send("user-123", "SLA Breach", "Response time exceeded 500ms", {
+ *   level: "warning",
+ *   entityId: "payments-service",
+ *   url: "/services/payments-service",
+ * });
+ *
+ * // Broadcast a deployment notification to the team
+ * ctx.notifications.broadcast("Deployment Complete", "API v2.1.0 is now live");
+ * ```
+ */
+export interface AddonNotifications {
+  /**
+   * Send a notification to a specific platform user.
+   *
+   * @param userId - Platform user ID of the recipient.
+   * @param title - Notification title (short, one line).
+   * @param body - Notification body text.
+   * @param options - Optional severity level, deep link, and entity association.
+   */
+  send(userId: string, title: string, body: string, options?: NotificationOptions): void;
+
+  /**
+   * Broadcast a notification to all members of the current team.
+   *
+   * @param title - Notification title (short, one line).
+   * @param body - Notification body text.
+   * @param options - Optional severity level, deep link, and entity association.
+   */
+  broadcast(title: string, body: string, options?: NotificationOptions): void;
+}
+
+// ---------------------------------------------------------------------------
 // The ctx global
 // ---------------------------------------------------------------------------
 
@@ -436,6 +812,21 @@ export interface AddonContext {
   secrets: AddonSecrets;
   /** Metadata about the currently executing addon. */
   addon: AddonMetadata;
+
+  // -- Optional adapters (permission-gated, injected by host when declared in manifest) --
+
+  /** Ephemeral key-value cache backed by Valkey/Redis (requires `cache` permission scope). */
+  cache?: AddonCache;
+  /** Platform event bus backed by Redpanda/Kafka (requires `events` permission scope). */
+  events?: AddonEvents;
+  /** Read-only PostgreSQL access, tenant-scoped (requires `db:read` permission scope). */
+  db?: AddonDb;
+  /** Full-text search via Meilisearch (requires `search:read` permission scope). */
+  search?: AddonSearch;
+  /** Persistent key-value store backed by PostgreSQL JSONB (requires `kv` permission scope). */
+  kv?: AddonKv;
+  /** Platform notification sender (requires `notifications:send` permission scope). */
+  notifications?: AddonNotifications;
 }
 
 // ---------------------------------------------------------------------------

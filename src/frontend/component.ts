@@ -87,7 +87,7 @@ export function extractPlainProps(
  *
  * @example
  * ```ts
- * import { wrapVanillaComponent } from '@anthropic/shoehorn-sdk/frontend';
+ * import { wrapVanillaComponent } from '@shoehorn/addon-sdk/frontend';
  *
  * const MyComponent = wrapVanillaComponent(({ target, props }) => {
  *   target.innerHTML = `<div>Hello ${props.entityName}</div>`;

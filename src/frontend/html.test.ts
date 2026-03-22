@@ -10,10 +10,18 @@ describe('esc', () => {
     expect(esc('a & b')).toBe('a &amp; b');
   });
 
-  it('does not escape double quotes (textContent/innerHTML behavior)', () => {
-    // Note: esc() uses textContent which does NOT escape quotes.
-    // This is current behavior — quotes are not escaped by DOM textContent.
-    expect(esc('"hello"')).toBe('"hello"');
+  it('escapes double quotes', () => {
+    expect(esc('"hello"')).toBe('&quot;hello&quot;');
+  });
+
+  it('escapes single quotes', () => {
+    expect(esc("it's")).toBe('it&#x27;s');
+  });
+
+  it('escapes all dangerous chars together', () => {
+    expect(esc('<a href="x" onclick=\'alert(1)\'>&')).toBe(
+      '&lt;a href=&quot;x&quot; onclick=&#x27;alert(1)&#x27;&gt;&amp;'
+    );
   });
 
   it('returns empty string for empty input', () => {
@@ -24,13 +32,21 @@ describe('esc', () => {
     expect(esc('hello world')).toBe('hello world');
   });
 
-  // Phase 2.4: null/undefined guard
   it('returns empty string for null input', () => {
     expect(esc(null as any)).toBe('');
   });
 
   it('returns empty string for undefined input', () => {
     expect(esc(undefined as any)).toBe('');
+  });
+
+  // XSS regression: attribute breakout must be impossible
+  it('prevents attribute value breakout', () => {
+    const result = h('div', { title: '" onclick="alert(1)' });
+    // The double quote is escaped, so the attribute cannot break out
+    expect(result).toContain('&quot;');
+    // The onclick text is safely inside the escaped attribute value, not a real attribute
+    expect(result).toBe('<div title="&quot; onclick=&quot;alert(1)"></div>');
   });
 });
 
@@ -59,6 +75,7 @@ describe('h', () => {
     const result = h('a', { href: '"><script>alert(1)</script>' });
     expect(result).not.toContain('<script>');
     expect(result).toContain('&lt;script&gt;');
+    expect(result).toContain('&quot;');
   });
 
   it('renders void elements as self-closing', () => {
@@ -68,7 +85,6 @@ describe('h', () => {
     expect(h('input', { type: 'text' })).toMatch(/^<input .* \/>$/);
   });
 
-  // Phase 2.1: tag name validation
   it('throws on invalid tag name (script injection)', () => {
     expect(() => h('script', null, 'alert(1)')).toThrow();
   });
@@ -81,12 +97,10 @@ describe('h', () => {
     expect(h('my-component', null)).toBe('<my-component></my-component>');
   });
 
-  // Phase 2.1: attribute key validation
   it('throws on invalid attribute key', () => {
     expect(() => h('div', { 'onclick=alert(1) x': 'y' })).toThrow();
   });
 
-  // Phase 2.3: complete void element list
   it('renders all standard void elements as self-closing', () => {
     for (const tag of ['area', 'base', 'col', 'embed', 'link', 'meta', 'source', 'track', 'wbr']) {
       expect(h(tag, null)).toBe(`<${tag} />`);
@@ -111,18 +125,24 @@ describe('badge', () => {
     expect(result).not.toContain('<b>');
   });
 
-  // Phase 2.2: variant validation
   it('falls back to gray for invalid variant', () => {
     const result = badge('x', 'red"><script>alert(1)</script>' as any);
     expect(result).toContain('sh-badge-gray');
     expect(result).not.toContain('<script>');
+  });
+
+  // Regression: badge now uses h() internally
+  it('produces valid HTML via h()', () => {
+    const result = badge('Test', 'blue');
+    expect(result).toMatch(/^<span class="sh-badge sh-badge-blue">Test<\/span>$/);
   });
 });
 
 describe('link', () => {
   it('renders internal link', () => {
     const result = link('Go', '/foo');
-    expect(result).toBe('<a class="sh-link" href="/foo">Go</a>');
+    expect(result).toContain('href="/foo"');
+    expect(result).toContain('sh-link');
   });
 
   it('renders external link with target and rel', () => {
@@ -131,15 +151,66 @@ describe('link', () => {
     expect(result).toContain('rel="noopener noreferrer"');
   });
 
-  it('escapes href', () => {
+  it('replaces dangerous href with #', () => {
     const result = link('x', '"><script>');
     expect(result).not.toContain('<script>');
-    expect(result).toContain('&lt;script&gt;');
+    // Dangerous URL scheme gets replaced with #
+    expect(result).toContain('href="#"');
   });
 
   it('escapes link text', () => {
     const result = link('<img>', '/');
     expect(result).toContain('&lt;img&gt;');
+  });
+
+  // XSS regression: javascript: URLs must be blocked
+  it('blocks javascript: URLs', () => {
+    const result = link('click', 'javascript:alert(1)');
+    expect(result).not.toContain('javascript:');
+    expect(result).toContain('href="#"');
+  });
+
+  it('blocks data: URLs', () => {
+    const result = link('click', 'data:text/html,<script>alert(1)</script>');
+    expect(result).not.toContain('data:');
+    expect(result).toContain('href="#"');
+  });
+
+  it('blocks vbscript: URLs', () => {
+    const result = link('click', 'vbscript:msgbox("xss")');
+    expect(result).toContain('href="#"');
+  });
+
+  it('allows https URLs', () => {
+    const result = link('Go', 'https://example.com');
+    expect(result).toContain('href="https://example.com"');
+  });
+
+  it('allows http URLs', () => {
+    const result = link('Go', 'http://example.com');
+    expect(result).toContain('href="http://example.com"');
+  });
+
+  it('allows relative URLs', () => {
+    const result = link('Go', '/path/to/page');
+    expect(result).toContain('href="/path/to/page"');
+  });
+
+  it('allows hash URLs', () => {
+    const result = link('Go', '#section');
+    expect(result).toContain('href="#section"');
+  });
+
+  it('allows mailto URLs', () => {
+    const result = link('Email', 'mailto:user@example.com');
+    expect(result).toContain('href="mailto:user@example.com"');
+  });
+
+  // Regression: link now uses h() internally
+  it('produces valid HTML via h()', () => {
+    const result = link('Test', '/path');
+    expect(result).toMatch(/^<a /);
+    expect(result).toMatch(/<\/a>$/);
   });
 });
 
@@ -154,7 +225,6 @@ describe('skeletons', () => {
     expect(skeletons(0)).toBe('');
   });
 
-  // Phase 3.4: input validation
   it('returns empty string for negative count', () => {
     expect(skeletons(-1)).toBe('');
   });
@@ -202,17 +272,15 @@ describe('timeAgo', () => {
 
   it('returns locale date string for 30+ days', () => {
     const result = timeAgo('2025-01-01T00:00:00Z');
-    // Should be a date string, not "Xd ago"
     expect(result).not.toContain('d ago');
     expect(result).toBeTruthy();
   });
 
-  it('returns fallback for invalid date', () => {
-    const result = timeAgo('not-a-date');
-    expect(result).toBeTruthy();
+  // W4 fix: invalid dates return original string, not "Invalid Date"
+  it('returns original string for invalid date', () => {
+    expect(timeAgo('not-a-date')).toBe('not-a-date');
   });
 
-  // Phase 3.3: future date handling
   it('returns "just now" for future dates', () => {
     expect(timeAgo('2025-06-15T13:00:00Z')).toBe('just now');
   });

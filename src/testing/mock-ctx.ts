@@ -185,6 +185,8 @@ export interface MockCtxResult {
    * assertions between sequential calls in a single test.
    */
   reset(): void;
+  /** Clear everything: captures, HTTP matchers, and entity store. */
+  resetAll(): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -364,10 +366,20 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     ): void {
       httpErrorMatchers.push({ matcher, error });
     },
+    /** Clear captured logs, HTTP requests, and entity operations. Does not remove HTTP matchers or entity store data. */
     reset(): void {
       logs.length = 0;
       httpRequests.length = 0;
       entityOps.length = 0;
+    },
+    /** Clear everything: captures, HTTP matchers, and entity store. */
+    resetAll(): void {
+      logs.length = 0;
+      httpRequests.length = 0;
+      entityOps.length = 0;
+      httpMatchers.length = 0;
+      httpErrorMatchers.length = 0;
+      entities.length = 0;
     },
   };
 }

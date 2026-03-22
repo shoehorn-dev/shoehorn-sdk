@@ -120,6 +120,7 @@ export function wrapVanillaComponent(
       instance = factory({ target: container, props: plainProps });
     } catch (err) {
       // Error boundary: render fallback instead of crashing the host app
+      console.error('[shoehorn-sdk] Addon component failed to load:', err);
       container.innerHTML =
         '<div style="padding:8px;color:hsl(0 72% 51%);font-size:12px;">' +
         'Addon component failed to load.</div>';

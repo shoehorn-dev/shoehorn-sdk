@@ -7,9 +7,9 @@
  * **XSS Prevention Guarantees:**
  * - Tag and attribute names are validated against a strict alphanumeric pattern.
  * - Dangerous tags (`script`, `style`, `iframe`, `object`, `form`) are blocked.
- * - All attribute values and text content are escaped via {@link esc}.
- *
- * @remarks Browser-only -- relies on `document.createElement` for escaping.
+ * - All attribute values and text content are escaped via {@link esc}, including
+ *   `<`, `>`, `&`, `"`, and `'` characters.
+ * - `javascript:` URLs are blocked in {@link link}.
  *
  * @module
  */
@@ -33,13 +33,13 @@ const VOID_ELEMENTS = new Set([
 /** Valid badge variant names. */
 const VALID_VARIANTS = new Set<string>(['red', 'orange', 'yellow', 'green', 'blue', 'gray']);
 
+/** Allowed URL schemes for link hrefs. */
+const SAFE_URL_PATTERN = /^(?:https?:\/\/|\/|#|mailto:)/i;
+
 /**
  * HTML-escape a string to prevent XSS injection.
  *
- * Uses the browser's native `textContent` / `innerHTML` round-trip to escape
- * `<`, `>`, `&`, `"`, and `'` characters.
- *
- * @remarks Browser-only -- requires `document`.
+ * Escapes `<`, `>`, `&`, `"`, and `'` characters using string replacement.
  *
  * @param s - The raw string to escape.
  * @returns The HTML-safe string. Returns `''` for `null` or `undefined`.
@@ -47,14 +47,18 @@ const VALID_VARIANTS = new Set<string>(['red', 'orange', 'yellow', 'green', 'blu
  * @example
  * ```ts
  * esc('<img onerror="alert(1)">'); // '&lt;img onerror=&quot;alert(1)&quot;&gt;'
+ * esc('"hello"');                  // '&quot;hello&quot;'
  * esc(null as any);                // ''
  * ```
  */
 export function esc(s: string): string {
   if (s == null) return '';
-  const el = document.createElement('span');
-  el.textContent = s;
-  return el.innerHTML;
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#x27;');
 }
 
 /**
@@ -63,8 +67,6 @@ export function esc(s: string): string {
  * Constructs an HTML tag with escaped attributes and concatenated children.
  * Void elements (`br`, `img`, `input`, etc.) are emitted as self-closing tags
  * and any supplied children are silently ignored.
- *
- * @remarks Browser-only -- attribute values are escaped via {@link esc}.
  *
  * @param tag - HTML tag name. Must match `/^[a-zA-Z][a-zA-Z0-9-]*$/` and must
  *   not be a blocked tag (`script`, `style`, `iframe`, `object`, `form`).
@@ -137,7 +139,7 @@ export type BadgeVariant = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'gra
  */
 export function badge(text: string, variant: BadgeVariant = 'gray'): string {
   const safe = VALID_VARIANTS.has(variant) ? variant : 'gray';
-  return `<span class="sh-badge sh-badge-${safe}">${esc(text)}</span>`;
+  return h('span', { class: `sh-badge sh-badge-${safe}` }, esc(text));
 }
 
 /**
@@ -146,8 +148,12 @@ export function badge(text: string, variant: BadgeVariant = 'gray'): string {
  * Produces an `<a class="sh-link">` with escaped text and href.
  * External links include `target="_blank" rel="noopener noreferrer"`.
  *
+ * Blocks `javascript:` and other dangerous URL schemes. Only `http://`,
+ * `https://`, `/`, `#`, and `mailto:` URLs are allowed. Dangerous URLs
+ * are replaced with `#`.
+ *
  * @param text - Link display text (will be HTML-escaped).
- * @param href - Link URL (will be HTML-escaped).
+ * @param href - Link URL (will be HTML-escaped and scheme-validated).
  * @param opts - Optional settings.
  * @param opts.external - When `true`, the link opens in a new tab with
  *   `noopener noreferrer` for security.
@@ -164,8 +170,14 @@ export function link(
   href: string,
   opts?: { external?: boolean },
 ): string {
-  const extra = opts?.external ? ' target="_blank" rel="noopener noreferrer"' : '';
-  return `<a class="sh-link" href="${esc(href)}"${extra}>${esc(text)}</a>`;
+  // Block dangerous URL schemes (javascript:, data:, vbscript:, etc.)
+  const safeHref = SAFE_URL_PATTERN.test(href.trim()) ? href : '#';
+  const attrs: Record<string, string> = { class: 'sh-link', href: safeHref };
+  if (opts?.external) {
+    attrs.target = '_blank';
+    attrs.rel = 'noopener noreferrer';
+  }
+  return h('a', attrs, esc(text));
 }
 
 /**
@@ -216,6 +228,7 @@ export function timeAgo(iso: string): string {
   if (!iso) return '';
   try {
     const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
     const mins = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60_000));
     if (mins < 1) return 'just now';
     if (mins < 60) return `${mins}m ago`;

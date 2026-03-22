@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { extractPlainProps, wrapVanillaComponent, DEFAULT_PROP_KEYS } from './component.js';
+import { extractPlainProps, wrapVanillaComponent } from './component.js';
 import type { ComponentFactory } from './types.js';
 
 describe('extractPlainProps', () => {

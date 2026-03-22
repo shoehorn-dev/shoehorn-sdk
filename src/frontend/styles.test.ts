@@ -25,7 +25,7 @@ describe('injectStyles', () => {
 
   it('adds style element to document head', async () => {
     // Re-import to reset the module-level `injected` flag
-    const mod = await import('./styles.js?t=' + Date.now());
+    await import('./styles.js?t=' + Date.now());
     // Since module caching, we test via DOM presence
     // The module-level flag means we need a fresh import to test injection
     // For regression, we verify the function exists and ADDON_STYLES is correct
@@ -37,6 +37,10 @@ describe('injectStyles', () => {
     injectStyles();
     const style = document.head.querySelector('style[data-addon-styles="shoehorn-sdk"]');
     // Due to module-level caching, this may or may not inject depending on prior runs
+    // If a style element was injected, ensure it has the correct data attribute
+    if (style) {
+      expect(style.getAttribute('data-addon-styles')).toBe('shoehorn-sdk');
+    }
     // The key contract is: the function does not throw, and if it injects, it uses the right attr
     expect(typeof injectStyles).toBe('function');
   });

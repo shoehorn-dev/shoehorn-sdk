@@ -85,7 +85,7 @@ export interface AddonBundleTab {
   /** Sort priority -- lower values appear first. Defaults to `0`. */
   priority?: number;
   /** Svelte 5 compatible component. Use {@link wrapVanillaComponent} to create from a factory. */
-  component: unknown;
+  component: AddonComponent;
 }
 
 /**
@@ -110,7 +110,7 @@ export interface AddonBundleWidget {
   /** Maximum grid dimensions the widget can be resized to. If omitted, no upper limit. */
   maxSize?: GridSize;
   /** Svelte 5 compatible component. Use {@link wrapVanillaComponent} to create from a factory. */
-  component: unknown;
+  component: AddonComponent;
 }
 
 /**
@@ -152,6 +152,26 @@ export interface AddonBundleExports {
 }
 
 // ---------------------------------------------------------------------------
+// Opaque component type
+// ---------------------------------------------------------------------------
+
+/**
+ * Opaque type representing a component produced by {@link wrapVanillaComponent}.
+ *
+ * This is the only value accepted by the `component` field on
+ * {@link AddonBundleTab} and {@link AddonBundleWidget}. Addon code should
+ * treat this as a black box returned by the SDK.
+ *
+ * @remarks
+ * The Shoehorn host app mounts these using Svelte 5's dynamic component
+ * protocol, but addon code never needs to import or reference Svelte.
+ */
+export type AddonComponent = ((anchor: Node, props: Record<string, unknown>) => () => void) & {
+  /** Brand tag — prevents arbitrary values from being assigned. */
+  readonly __brand: 'AddonComponent';
+};
+
+// ---------------------------------------------------------------------------
 // Component factory types (for wrapVanillaComponent)
 // ---------------------------------------------------------------------------
 
@@ -189,8 +209,8 @@ export interface ComponentFactoryOptions<P = Record<string, unknown>> {
  * @example
  * ```ts
  * const factory: ComponentFactory<AddonTabProps> = ({ target, props }) => {
- *   target.innerHTML = `<div>Entity: ${props.entityName}</div>`;
- *   return { destroy() { target.innerHTML = ''; } };
+ *   target.textContent = `Entity: ${props.entityName}`;
+ *   return { destroy() { target.textContent = ''; } };
  * };
  * ```
  */

@@ -9,7 +9,7 @@
  * @module
  */
 
-import type { ComponentFactory } from './types.js';
+import type { AddonComponent, ComponentFactory } from './types.js';
 
 /**
  * Default prop keys extracted from Svelte 5 reactive proxy objects.
@@ -50,12 +50,11 @@ export function extractPlainProps(
 
   for (const key of keys) {
     try {
-      const val = typeof (props as Record<string, unknown>)[key] === 'function'
-        ? ((props as Record<string, () => unknown>)[key])()
-        : (props as Record<string, unknown>)[key];
+      const raw = (props as Record<string, unknown>)[key];
+      const val = typeof raw === 'function' ? (raw as () => unknown)() : raw;
       if (val !== undefined) plain[key] = val;
     } catch {
-      // Skip inaccessible props
+      // Skip inaccessible props -- Svelte 5 proxies may throw on certain keys
     }
   }
   return plain;
@@ -74,7 +73,7 @@ export function extractPlainProps(
  * **Error boundary behavior:**
  * - If the factory throws, an inline error fallback message is rendered instead
  *   of propagating the error to the host application.
- * - If `destroy()` throws during teardown, the error is swallowed silently.
+ * - If `destroy()` throws during teardown, the error is logged but not propagated.
  *
  * @remarks Browser-only -- manipulates the DOM directly.
  *
@@ -90,18 +89,18 @@ export function extractPlainProps(
  * import { wrapVanillaComponent } from '@shoehorn/addon-sdk/frontend';
  *
  * const MyComponent = wrapVanillaComponent(({ target, props }) => {
- *   target.innerHTML = `<div>Hello ${props.entityName}</div>`;
+ *   target.innerHTML = h('div', null, esc(String(props.entityName ?? '')));
  *   return { destroy() { target.innerHTML = ''; } };
  * });
  *
  * export const tabs = [{ id: 'my-tab', label: 'My Tab', component: MyComponent }];
  * ```
  */
-export function wrapVanillaComponent(
-  factory: ComponentFactory,
+export function wrapVanillaComponent<P extends Record<string, unknown>>(
+  factory: ComponentFactory<P>,
   propKeys: readonly string[] = DEFAULT_PROP_KEYS,
-): unknown {
-  function AddonComponent(anchor: Node, props: Record<string, unknown>): () => void {
+): AddonComponent {
+  function WrappedComponent(anchor: Node, props: Record<string, unknown>): () => void {
     const container = document.createElement('div');
     container.style.width = '100%';
     container.style.height = '100%';
@@ -117,7 +116,7 @@ export function wrapVanillaComponent(
 
     let instance: { destroy(): void } | null = null;
     try {
-      instance = factory({ target: container, props: plainProps });
+      instance = factory({ target: container, props: plainProps as P });
     } catch (err) {
       // Error boundary: render fallback instead of crashing the host app
       console.error('[shoehorn-sdk] Addon component failed to load:', err);
@@ -130,15 +129,16 @@ export function wrapVanillaComponent(
     return () => {
       try {
         instance?.destroy();
-      } catch {
-        // Swallow destroy errors to prevent host app crashes
+      } catch (err) {
+        console.error('[shoehorn-sdk] Addon component destroy() failed:', err);
       }
+      instance = null;
       container.remove();
     };
   }
 
   // Mark as component for Svelte's internal checks
-  (AddonComponent as unknown as Record<string, unknown>).$$typeof = Symbol.for('svelte.component');
+  (WrappedComponent as unknown as Record<string, unknown>).$$typeof = Symbol.for('svelte.component');
 
-  return AddonComponent;
+  return WrappedComponent as AddonComponent;
 }

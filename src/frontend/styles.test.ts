@@ -19,29 +19,38 @@ describe('ADDON_STYLES', () => {
 
 describe('injectStyles', () => {
   beforeEach(() => {
-    // Clean up any injected styles between tests
     document.head.querySelectorAll('style[data-addon-styles]').forEach(el => el.remove());
   });
 
-  it('adds style element to document head', async () => {
-    // Re-import to reset the module-level `injected` flag
-    await import('./styles.js?t=' + Date.now());
-    // Since module caching, we test via DOM presence
-    // The module-level flag means we need a fresh import to test injection
-    // For regression, we verify the function exists and ADDON_STYLES is correct
-    expect(typeof injectStyles).toBe('function');
-  });
-
-  it('style element has correct data attribute', () => {
-    // Check that if a style was injected, it has the right attribute
+  it('adds a <style data-addon-styles="shoehorn-sdk"> element to document.head', () => {
     injectStyles();
     const style = document.head.querySelector('style[data-addon-styles="shoehorn-sdk"]');
-    // Due to module-level caching, this may or may not inject depending on prior runs
-    // If a style element was injected, ensure it has the correct data attribute
-    if (style) {
-      expect(style.getAttribute('data-addon-styles')).toBe('shoehorn-sdk');
-    }
-    // The key contract is: the function does not throw, and if it injects, it uses the right attr
-    expect(typeof injectStyles).toBe('function');
+    expect(style).not.toBeNull();
+    expect(style!.getAttribute('data-addon-styles')).toBe('shoehorn-sdk');
+  });
+
+  it('is idempotent — calling twice only creates one style element', () => {
+    injectStyles();
+    injectStyles();
+    const styles = document.head.querySelectorAll('style[data-addon-styles="shoehorn-sdk"]');
+    expect(styles).toHaveLength(1);
+  });
+
+  it('re-injects after the style element is removed (DOM-based guard)', () => {
+    injectStyles();
+    // Remove the element to simulate external removal
+    document.head.querySelectorAll('style[data-addon-styles]').forEach(el => el.remove());
+    expect(document.head.querySelector('style[data-addon-styles="shoehorn-sdk"]')).toBeNull();
+
+    injectStyles();
+    const style = document.head.querySelector('style[data-addon-styles="shoehorn-sdk"]');
+    expect(style).not.toBeNull();
+  });
+
+  it('style element contains the ADDON_STYLES content', () => {
+    injectStyles();
+    const style = document.head.querySelector('style[data-addon-styles="shoehorn-sdk"]');
+    expect(style).not.toBeNull();
+    expect(style!.textContent).toBe(ADDON_STYLES);
   });
 });

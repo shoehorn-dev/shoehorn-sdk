@@ -190,6 +190,24 @@ export interface MockCtxOptions {
   cache?: Record<string, unknown>;
   /** Seed data for the in-memory KV store. Defaults to `{}`. */
   kv?: Record<string, unknown>;
+  /**
+   * Which optional adapters to include on the mock context.
+   *
+   * In production, adapters like `cache`, `events`, `db`, `search`, `kv`, and
+   * `notifications` are only present when the addon declares the corresponding
+   * permission scope in its manifest. By default the mock includes all adapters
+   * for convenience. Pass a subset to simulate a restricted permission context
+   * and test that your addon handles missing adapters correctly.
+   *
+   * @default ['cache', 'events', 'db', 'search', 'kv', 'notifications']
+   *
+   * @example
+   * ```ts
+   * // Only cache and kv available -- ctx.db, ctx.events etc. will be undefined
+   * const { ctx } = createMockCtx({ adapters: ['cache', 'kv'] });
+   * ```
+   */
+  adapters?: Array<'cache' | 'events' | 'db' | 'search' | 'kv' | 'notifications'>;
 }
 
 // ---------------------------------------------------------------------------
@@ -331,8 +349,8 @@ export interface MockCtxResult {
  * - **KV** — in-memory `Map` seeded from options. Persistent across calls.
  * - **Notifications** — captures send/broadcast calls.
  *
- * Unlike production (where adapters are permission-gated and optional), the mock
- * always injects all adapters so tests can exercise them without permission config.
+ * By default all optional adapters are injected. Pass the `adapters` option to
+ * simulate a restricted permission context where some adapters are `undefined`.
  *
  * @param options - Optional seed data and metadata overrides.
  * @returns A {@link MockCtxResult} containing the mock context and inspection helpers.
@@ -378,6 +396,9 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     version: options?.addon?.version ?? '0.0.1',
     tier: options?.addon?.tier ?? 'scripted',
   };
+
+  const allAdapters = ['cache', 'events', 'db', 'search', 'kv', 'notifications'] as const;
+  const enabledAdapters = new Set(options?.adapters ?? allAdapters);
 
   // -- Capture arrays --
   const logs: CapturedLog[] = [];
@@ -503,9 +524,9 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
 
     addon: addonMeta,
 
-    // -- Adapter mocks (always present in test context) --
+    // -- Optional adapter mocks (gated by `adapters` option) --
 
-    cache: {
+    ...(enabledAdapters.has('cache') ? { cache: {
       get: <T = unknown>(key: string): T | null => {
         cacheOps.push({ op: 'get', key });
         return (cacheStore.get(key) as T) ?? null;
@@ -524,9 +545,9 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         cacheOps.push({ op: 'has', key });
         return cacheStore.has(key);
       },
-    },
+    } } : {}),
 
-    events: {
+    ...(enabledAdapters.has('events') ? { events: {
       publish: (topic: string, payload: unknown, key?: string): void => {
         const entry: CapturedEventOp = { op: 'publish', topic, payload };
         if (key !== undefined) entry.key = key;
@@ -535,9 +556,9 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
       subscribe: (topic: string, _handler: EventHandler): void => {
         eventOps.push({ op: 'subscribe', topic });
       },
-    },
+    } } : {}),
 
-    db: {
+    ...(enabledAdapters.has('db') ? { db: {
       query: (sql: string, params?: unknown[]): DbQueryResult => {
         const entry: CapturedDbOp = { sql };
         if (params !== undefined) entry.params = params;
@@ -549,9 +570,9 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         }
         return { rows: [], rowCount: 0 };
       },
-    },
+    } } : {}),
 
-    search: {
+    ...(enabledAdapters.has('search') ? { search: {
       search: (index: string, query: string, searchOptions?: SearchOptions): SearchResult => {
         const entry: CapturedSearchOp = { index, query };
         if (searchOptions !== undefined) entry.options = searchOptions;
@@ -563,9 +584,9 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         }
         return { hits: [], totalHits: 0, query };
       },
-    },
+    } } : {}),
 
-    kv: {
+    ...(enabledAdapters.has('kv') ? { kv: {
       get: <T = unknown>(key: string): T | null => {
         kvOps.push({ op: 'get', key });
         return (kvStore.get(key) as T) ?? null;
@@ -589,9 +610,9 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         kvOps.push({ op: 'has', key });
         return kvStore.has(key);
       },
-    },
+    } } : {}),
 
-    notifications: {
+    ...(enabledAdapters.has('notifications') ? { notifications: {
       send: (userId: string, title: string, body: string, notifOptions?: NotificationOptions): void => {
         const entry: CapturedNotificationOp = { op: 'send', userId, title, body };
         if (notifOptions !== undefined) entry.options = notifOptions;
@@ -602,7 +623,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         if (notifOptions !== undefined) entry.options = notifOptions;
         notificationOps.push(entry);
       },
-    },
+    } } : {}),
   };
 
   return {

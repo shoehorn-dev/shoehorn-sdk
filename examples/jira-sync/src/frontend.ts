@@ -13,7 +13,7 @@
 import { wrapVanillaComponent } from '@shoehorn/addon-sdk/frontend';
 import { createWidget } from './components/JiraIssuesWidget';
 
-const JiraIssuesWidgetComponent = wrapVanillaComponent(createWidget as any);
+const JiraIssuesWidgetComponent = wrapVanillaComponent(createWidget);
 
 export const widgets = [
 	{

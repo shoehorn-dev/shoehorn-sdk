@@ -97,6 +97,34 @@ describe('h', () => {
     expect(h('my-component', null)).toBe('<my-component></my-component>');
   });
 
+  it('blocks style tag', () => {
+    expect(() => h('style', null, 'body{}')).toThrow('Blocked tag: "style"');
+  });
+
+  it('blocks iframe tag', () => {
+    expect(() => h('iframe', { src: 'https://evil.com' })).toThrow('Blocked tag: "iframe"');
+  });
+
+  it('blocks object tag', () => {
+    expect(() => h('object', { data: 'x' })).toThrow('Blocked tag: "object"');
+  });
+
+  it('blocks form tag', () => {
+    expect(() => h('form', { action: '/steal' })).toThrow('Blocked tag: "form"');
+  });
+
+  it('blocks on* event handler attributes (onclick)', () => {
+    expect(() => h('div', { onclick: 'alert(1)' })).toThrow('Event handler attributes are blocked: "onclick"');
+  });
+
+  it('blocks on* event handler attributes (onload)', () => {
+    expect(() => h('img', { onload: 'alert(1)', src: 'x.png' })).toThrow('Event handler attributes are blocked: "onload"');
+  });
+
+  it('blocks on* event handler attributes case-insensitively (ONCLICK)', () => {
+    expect(() => h('div', { ONCLICK: 'alert(1)' })).toThrow('Event handler attributes are blocked: "ONCLICK"');
+  });
+
   it('throws on invalid attribute key', () => {
     expect(() => h('div', { 'onclick=alert(1) x': 'y' })).toThrow();
   });
@@ -167,6 +195,12 @@ describe('link', () => {
   it('blocks javascript: URLs', () => {
     const result = link('click', 'javascript:alert(1)');
     expect(result).not.toContain('javascript:');
+    expect(result).toContain('href="#"');
+  });
+
+  it('blocks case-insensitive JAVASCRIPT: URLs', () => {
+    const result = link('click', 'JAVASCRIPT:alert(1)');
+    expect(result).not.toContain('JAVASCRIPT:');
     expect(result).toContain('href="#"');
   });
 
@@ -279,6 +313,10 @@ describe('timeAgo', () => {
   // W4 fix: invalid dates return original string, not "Invalid Date"
   it('returns original string for invalid date', () => {
     expect(timeAgo('not-a-date')).toBe('not-a-date');
+  });
+
+  it('escapes XSS payloads in invalid date strings', () => {
+    expect(timeAgo('<script>alert(1)</script>')).toBe('&lt;script&gt;alert(1)&lt;/script&gt;');
   });
 
   it('returns "just now" for future dates', () => {

@@ -17,6 +17,11 @@
 /** Pattern for valid HTML tag names and attribute keys. */
 const VALID_NAME = /^[a-zA-Z][a-zA-Z0-9-]*$/;
 
+/** Lookup map for single-pass HTML escaping. */
+const ESC_MAP: Record<string, string> = {
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;',
+};
+
 /** Dangerous tag names that must not be constructed. */
 const BLOCKED_TAGS = new Set(['script', 'style', 'iframe', 'object', 'form']);
 
@@ -53,12 +58,7 @@ const SAFE_URL_PATTERN = /^(?:https?:\/\/|\/|#|mailto:)/i;
  */
 export function esc(s: string): string {
   if (s == null) return '';
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#x27;');
+  return String(s).replace(/[&<>"']/g, c => ESC_MAP[c]);
 }
 
 /**
@@ -106,6 +106,9 @@ export function h(
     for (const [k, v] of Object.entries(attrs)) {
       if (!VALID_NAME.test(k)) {
         throw new Error(`Invalid attribute name: "${k}"`);
+      }
+      if (/^on/i.test(k)) {
+        throw new Error(`Event handler attributes are blocked: "${k}"`);
       }
       attrStr += ` ${k}="${esc(v)}"`;
     }
@@ -171,7 +174,8 @@ export function link(
   opts?: { external?: boolean },
 ): string {
   // Block dangerous URL schemes (javascript:, data:, vbscript:, etc.)
-  const safeHref = SAFE_URL_PATTERN.test(href.trim()) ? href : '#';
+  const trimmed = href.trim();
+  const safeHref = SAFE_URL_PATTERN.test(trimmed) ? trimmed : '#';
   const attrs: Record<string, string> = { class: 'sh-link', href: safeHref };
   if (opts?.external) {
     attrs.target = '_blank';
@@ -198,7 +202,7 @@ export function link(
  */
 export function skeletons(count: number): string {
   const n = Math.max(0, Math.min(Math.floor(count) || 0, 100));
-  return Array.from({ length: n }, () => '<div class="sh-skeleton"></div>').join('');
+  return '<div class="sh-skeleton"></div>'.repeat(n);
 }
 
 /**
@@ -215,7 +219,7 @@ export function skeletons(count: number): string {
  *   - `"2d ago"` for days (up to 29)
  *   - A locale-formatted date for 30+ days
  *   - `''` if `iso` is falsy
- *   - The original `iso` string if parsing fails
+ *   - The HTML-escaped original `iso` string if parsing fails
  *
  * @example
  * ```ts
@@ -228,7 +232,7 @@ export function timeAgo(iso: string): string {
   if (!iso) return '';
   try {
     const d = new Date(iso);
-    if (isNaN(d.getTime())) return iso;
+    if (isNaN(d.getTime())) return esc(iso);
     const mins = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60_000));
     if (mins < 1) return 'just now';
     if (mins < 60) return `${mins}m ago`;
@@ -238,6 +242,6 @@ export function timeAgo(iso: string): string {
     if (days < 30) return `${days}d ago`;
     return d.toLocaleDateString();
   } catch {
-    return iso;
+    return esc(iso);
   }
 }

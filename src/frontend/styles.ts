@@ -919,9 +919,6 @@ export const ADDON_STYLES = `
 /* Dark mode adjustments via CSS variables - automatic since we use var() everywhere */
 `;
 
-/** Tracks whether styles have already been injected into the current document. */
-let injected = false;
-
 /**
  * Inject the `sh-*` CSS classes into the document `<head>`.
  *
@@ -929,9 +926,11 @@ let injected = false;
  * {@link ADDON_STYLES} and appends it to `document.head`.
  *
  * **Idempotent:** safe to call multiple times -- subsequent calls are no-ops.
- * The guard is module-scoped, so styles are injected at most once per page load.
+ * The guard checks the DOM directly, so it works correctly across multiple
+ * SDK instances and survives HMR cycles.
  *
- * @remarks Browser-only -- requires `document.head`.
+ * @remarks Browser-only -- requires `document.head`. No-ops silently in
+ * non-browser environments (SSR, Node.js tests without DOM).
  *
  * @example
  * ```ts
@@ -943,10 +942,10 @@ let injected = false;
  * ```
  */
 export function injectStyles(): void {
-  if (injected) return;
+  if (typeof document === 'undefined') return;
+  if (document.querySelector('style[data-addon-styles="shoehorn-sdk"]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-addon-styles', 'shoehorn-sdk');
   style.textContent = ADDON_STYLES;
   document.head.appendChild(style);
-  injected = true;
 }

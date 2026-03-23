@@ -14,10 +14,13 @@
     "url": "https://github.com/shoehorn-dev/sdk/issues"
   },
   "engines": {
-    "node": "24.x",
-    "npm": "11.x"
+    "node": ">=20"
   },
   "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./backend": {
       "types": "./dist/backend/index.d.ts",
       "import": "./dist/backend/index.js"
@@ -44,7 +47,7 @@
   "scripts": {
     "build": "tsc",
     "check": "tsc --noEmit",
-    "clean": "rm -rf dist",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

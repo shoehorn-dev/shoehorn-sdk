@@ -10,7 +10,7 @@
  * - Host functions available: ctx.log, ctx.config, ctx.http, ctx.entities, ctx.secrets
  */
 
-import type { RouteRequest, RouteResponse } from '@shoehorn/addon-sdk/backend';
+import type { RouteRequest, RouteResponse, EntityType } from '@shoehorn/addon-sdk/backend';
 
 interface JiraIssue {
   key: string;
@@ -34,7 +34,7 @@ interface JiraSearchResponse {
 interface EntityUpsert {
   serviceId: string;
   name: string;
-  type: string;
+  type: EntityType;
   description?: string;
   tags?: string[];
   links?: { name: string; url: string; icon?: string }[];
@@ -106,7 +106,7 @@ function handleListIssues(): RouteResponse {
     const url = config.baseUrl + '/rest/api/3/search/jql?jql=' + encodeURIComponent(jql) + '&maxResults=50&fields=' + fields;
     const headers = getAuthHeaders(config);
 
-    const resp = ctx.http.request('GET', url, { headers });
+    const resp = ctx.http.request<JiraSearchResponse>('GET', url, { headers });
     if (resp.status !== 200) {
       return { status: 200, body: { issues: [], total: 0, error: 'Jira API returned ' + resp.status } };
     }
@@ -160,7 +160,7 @@ export function sync(): { synced: number; total?: number; error?: string } {
     const url = config.baseUrl + '/rest/api/3/search/jql?jql=' + encodeURIComponent(jql) + '&maxResults=50&fields=' + fields;
     const headers = getAuthHeaders(config);
 
-    const resp = ctx.http.request('GET', url, { headers });
+    const resp = ctx.http.request<JiraSearchResponse>('GET', url, { headers });
 
     ctx.log.debug('URL=' + url);
     ctx.log.debug('Jira status=' + resp.status + ' bodyType=' + typeof resp.body + ' bodyKeys=' + Object.keys(resp.body || {}).join(','));

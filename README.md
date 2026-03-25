@@ -1,5 +1,10 @@
 # @shoehorn/addon-sdk
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/shoehorn-dev/shoehorn-sdk/badge)](https://scorecard.dev/viewer/?uri=github.com/shoehorn-dev/shoehorn-sdk)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/9952/badge)](https://www.bestpractices.dev/projects/9952)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![npm](https://img.shields.io/npm/v/@shoehorn/addon-sdk)](https://www.npmjs.com/package/@shoehorn/addon-sdk)
+
 SDK for building Shoehorn addons. Provides TypeScript types, UI styling, component helpers, HTML utilities, and testing mocks.
 
 ## Getting Started

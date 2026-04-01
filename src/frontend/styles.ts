@@ -934,7 +934,7 @@ export const ADDON_STYLES = `
  *
  * @example
  * ```ts
- * import { injectStyles } from '@shoehorn/addon-sdk/frontend';
+ * import { injectStyles } from '@shoehorn-dev/addon-sdk/frontend';
  *
  * // Call once during addon initialization
  * injectStyles();

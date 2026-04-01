@@ -1,6 +1,6 @@
-# @shoehorn/addon-sdk
+# @shoehorn-dev/addon-sdk
 
-[![npm](https://img.shields.io/npm/v/@shoehorn/addon-sdk)](https://www.npmjs.com/package/@shoehorn/addon-sdk)
+[![npm](https://img.shields.io/npm/v/@shoehorn-dev/addon-sdk)](https://www.npmjs.com/package/@shoehorn-dev/addon-sdk)
 
 SDK for building Shoehorn addons. Provides TypeScript types, UI styling, component helpers, HTML utilities, and testing mocks.
 
@@ -24,7 +24,7 @@ shoehorn addon dev                  # watch mode with auto-rebuild
 The [`examples/jira-sync`](./examples/jira-sync) directory is a complete, production-ready addon you can use as a starting point. It demonstrates backend sync, config/secrets, route handling, and a dashboard widget.
 
 ```bash
-cp -r node_modules/@shoehorn/addon-sdk/examples/jira-sync my-addon
+cp -r node_modules/@shoehorn-dev/addon-sdk/examples/jira-sync my-addon
 cd my-addon
 # Update slug, name, and description in manifest.json
 npm install
@@ -144,7 +144,7 @@ Key fields:
     "test": "vitest run"
   },
   "devDependencies": {
-    "@shoehorn/addon-sdk": "^0.1.0",
+    "@shoehorn-dev/addon-sdk": "^0.1.0",
     "esbuild": "^0.21.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
@@ -215,7 +215,7 @@ console.log('Build complete: dist/frontend.js');
 The backend runs in a QuickJS sandbox. The runtime provides a global `ctx` object with logging, config, HTTP, entities, and secrets. The SDK types this automatically via ambient declarations.
 
 ```typescript
-import type { RouteRequest, RouteResponse, SyncResult } from '@shoehorn/addon-sdk/backend';
+import type { RouteRequest, RouteResponse, SyncResult } from '@shoehorn-dev/addon-sdk/backend';
 
 // --- Sync function (called on schedule by the runtime) ---
 
@@ -313,8 +313,8 @@ The frontend is an ESM module loaded by Shoehorn's addon loader. Components are 
 **`src/widget.ts`** - The widget component:
 
 ```typescript
-import { injectStyles, esc, skeletons, badge, link, timeAgo } from '@shoehorn/addon-sdk/frontend';
-import type { ComponentFactoryOptions } from '@shoehorn/addon-sdk/frontend';
+import { injectStyles, esc, skeletons, badge, link, timeAgo } from '@shoehorn-dev/addon-sdk/frontend';
+import type { ComponentFactoryOptions } from '@shoehorn-dev/addon-sdk/frontend';
 
 interface WidgetProps {
   addonSlug: string;
@@ -381,7 +381,7 @@ export function createWidget({ target, props }: ComponentFactoryOptions<WidgetPr
 **`src/frontend.ts`** - The entry point that exports extension definitions:
 
 ```typescript
-import { wrapVanillaComponent } from '@shoehorn/addon-sdk/frontend';
+import { wrapVanillaComponent } from '@shoehorn-dev/addon-sdk/frontend';
 import { createWidget } from './widget';
 
 const StatusBoard = wrapVanillaComponent(createWidget as any);
@@ -405,7 +405,7 @@ Use `createMockCtx` to test your backend logic without the QuickJS sandbox:
 
 ```typescript
 import { describe, it, expect } from 'vitest';
-import { createMockCtx } from '@shoehorn/addon-sdk/testing';
+import { createMockCtx } from '@shoehorn-dev/addon-sdk/testing';
 
 // Import your functions directly (they reference the global `ctx`,
 // so assign the mock to globalThis before calling them)
@@ -706,7 +706,7 @@ const baseUrl = ctx.config.get('jira_base_url');   // CORRECT
 Use `createMockCtx` to provide test secrets without exposing real values:
 
 ```typescript
-import { createMockCtx } from '@shoehorn/addon-sdk/testing';
+import { createMockCtx } from '@shoehorn-dev/addon-sdk/testing';
 
 const { ctx } = createMockCtx({
   config: { jira_base_url: 'https://test.atlassian.net' },
@@ -836,7 +836,7 @@ The backend runs in a QuickJS sandbox, not Node.js. Key differences:
 ## Installation
 
 ```bash
-npm install @shoehorn/addon-sdk
+npm install @shoehorn-dev/addon-sdk
 ```
 
 ## Subpath Imports
@@ -844,9 +844,9 @@ npm install @shoehorn/addon-sdk
 The SDK has three entry points (no top-level export):
 
 ```typescript
-import { ... } from '@shoehorn/addon-sdk/backend'   // Backend types (QuickJS)
-import { ... } from '@shoehorn/addon-sdk/frontend'   // Frontend helpers (browser)
-import { ... } from '@shoehorn/addon-sdk/testing'     // Mock ctx for unit tests
+import { ... } from '@shoehorn-dev/addon-sdk/backend'   // Backend types (QuickJS)
+import { ... } from '@shoehorn-dev/addon-sdk/frontend'   // Frontend helpers (browser)
+import { ... } from '@shoehorn-dev/addon-sdk/testing'     // Mock ctx for unit tests
 ```
 
 ---
@@ -858,7 +858,7 @@ import { ... } from '@shoehorn/addon-sdk/testing'     // Mock ctx for unit tests
 Type definitions for the `ctx` global available in addon backend code (QuickJS sandbox).
 
 ```typescript
-import type { AddonContext, RouteRequest, RouteResponse, SyncResult } from '@shoehorn/addon-sdk/backend';
+import type { AddonContext, RouteRequest, RouteResponse, SyncResult } from '@shoehorn-dev/addon-sdk/backend';
 
 // The ctx global is typed automatically via ambient declaration
 function handleSync(): SyncResult {
@@ -940,7 +940,7 @@ function handleSync(): SyncResult {
 CSS classes that match Shoehorn's native widget design. Auto-adapts to dark/light mode via CSS custom properties.
 
 ```typescript
-import { injectStyles } from '@shoehorn/addon-sdk/frontend';
+import { injectStyles } from '@shoehorn-dev/addon-sdk/frontend';
 
 // Call once at startup - injects sh-* CSS classes
 injectStyles();
@@ -1064,7 +1064,7 @@ injectStyles();
 Wrap vanilla JS component factories into Svelte 5 compatible components:
 
 ```typescript
-import { wrapVanillaComponent } from '@shoehorn/addon-sdk/frontend';
+import { wrapVanillaComponent } from '@shoehorn-dev/addon-sdk/frontend';
 
 const MyWidget = wrapVanillaComponent(createMyWidget);
 // Use in your frontend.ts exports
@@ -1081,7 +1081,7 @@ const MyWidget = wrapVanillaComponent(createMyWidget, ['entityId', 'entityType',
 Standalone utility to read values from a Svelte 5 reactive proxy:
 
 ```typescript
-import { extractPlainProps } from '@shoehorn/addon-sdk/frontend';
+import { extractPlainProps } from '@shoehorn-dev/addon-sdk/frontend';
 
 const plain = extractPlainProps(svelteProps, ['entityId', 'config']);
 ```
@@ -1091,7 +1091,7 @@ const plain = extractPlainProps(svelteProps, ['entityId', 'config']);
 Safe HTML builders that prevent XSS:
 
 ```typescript
-import { esc, h, badge, link, skeletons, timeAgo } from '@shoehorn/addon-sdk/frontend';
+import { esc, h, badge, link, skeletons, timeAgo } from '@shoehorn-dev/addon-sdk/frontend';
 
 esc(userInput)                              // HTML-escape a string
 h('div', { class: 'sh-body' }, 'content')  // Build an element
@@ -1108,7 +1108,7 @@ Mock the `ctx` object for unit testing addon logic without the QuickJS sandbox.
 The mock always injects **all adapters** (cache, events, db, search, kv, notifications) regardless of permissions, so your tests can exercise them without manifest configuration.
 
 ```typescript
-import { createMockCtx } from '@shoehorn/addon-sdk/testing';
+import { createMockCtx } from '@shoehorn-dev/addon-sdk/testing';
 
 const {
   ctx,

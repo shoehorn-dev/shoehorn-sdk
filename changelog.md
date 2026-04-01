@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `@shoehorn/addon-sdk` will be documented in this file.
+All notable changes to `@shoehorn-dev/addon-sdk` will be documented in this file.
 
 The format is based on Keep a Changelog and this project follows Semantic Versioning.
 

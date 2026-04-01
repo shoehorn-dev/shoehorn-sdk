@@ -8,7 +8,7 @@
  *
  * @example
  * ```ts
- * import { createMockCtx } from '@shoehorn/addon-sdk/testing';
+ * import { createMockCtx } from '@shoehorn-dev/addon-sdk/testing';
  *
  * const { ctx, logs, httpRequests } = createMockCtx({
  *   config: { apiUrl: 'https://example.com' },

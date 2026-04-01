@@ -2,7 +2,7 @@
  * JiraIssuesWidget - Dashboard widget using Shoehorn addon SDK styles
  */
 
-import { injectStyles, esc, timeAgo } from '@shoehorn/addon-sdk/frontend';
+import { injectStyles, esc, timeAgo } from '@shoehorn-dev/addon-sdk/frontend';
 
 interface JiraIssue {
 	key: string;

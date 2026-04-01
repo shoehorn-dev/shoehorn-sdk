@@ -10,7 +10,7 @@
  * - Host functions available: ctx.log, ctx.config, ctx.http, ctx.entities, ctx.secrets
  */
 
-import type { RouteRequest, RouteResponse, EntityType } from '@shoehorn/addon-sdk/backend';
+import type { RouteRequest, RouteResponse, EntityType } from '@shoehorn-dev/addon-sdk/backend';
 
 interface JiraIssue {
   key: string;

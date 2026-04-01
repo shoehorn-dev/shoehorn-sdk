@@ -1,5 +1,5 @@
 {
-  "name": "@shoehorn/addon-sdk",
+  "name": "@shoehorn-dev/addon-sdk",
   "version": "0.1.0",
   "description": "SDK for building Shoehorn addons - types, UI helpers, and testing utilities",
   "type": "module",

@@ -388,9 +388,9 @@ export interface MockCtxResult {
  * ```
  */
 export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
-  const config = options?.config ?? {};
-  const secrets = options?.secrets ?? {};
-  const entities = options?.entities ?? [];
+  let config: Record<string, string> = options?.config && typeof options.config === 'object' ? { ...options.config } : {};
+  let secrets: Record<string, string> = options?.secrets && typeof options.secrets === 'object' ? { ...options.secrets } : {};
+  const entities = [...(options?.entities ?? [])];
   const addonMeta = {
     id: options?.addon?.id ?? 'test-addon',
     version: options?.addon?.version ?? '0.0.1',
@@ -468,7 +468,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         }
         for (const entry of httpMatchers) {
           if (entry.matcher(method, url)) {
-            return entry.response as HttpResponse<T>;
+            return structuredClone(entry.response) as HttpResponse<T>;
           }
         }
         return { status: 200, body: {} as T, headers: {} };
@@ -480,11 +480,11 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         entityOps.push({ op: 'get', args: id });
         const found = entities.find(e => e.serviceId === id);
         if (!found) throw new Error(`Entity not found: ${id}`);
-        return { entity: found };
+        return { entity: structuredClone(found) };
       },
       list: (filter?: EntityListFilter) => {
         entityOps.push({ op: 'list', args: filter });
-        let result = [...entities];
+        let result: AddonEntity[] = entities;
         if (filter?.type) result = result.filter(e => e.type === filter.type);
         if (filter?.lifecycle) result = result.filter(e => e.lifecycle === filter.lifecycle);
         if (filter?.owner) result = result.filter(e => e.owner === filter.owner);
@@ -492,7 +492,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         const offset = filter?.offset ?? 0;
         const limit = filter?.limit ?? 50;
         result = result.slice(offset, offset + limit);
-        return { entities: result, total };
+        return { entities: structuredClone(result), total };
       },
       upsert: (entity: Omit<AddonEntity, 'createdAt' | 'updatedAt'>) => {
         entityOps.push({ op: 'upsert', args: entity });
@@ -506,7 +506,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         } else {
           entities.push(full);
         }
-        return { entity: full, status: isUpdate ? 'updated' : 'created' };
+        return { entity: structuredClone(full), status: isUpdate ? 'updated' : 'created' };
       },
       delete: (id: string) => {
         entityOps.push({ op: 'delete', args: id });
@@ -529,7 +529,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     ...(enabledAdapters.has('cache') ? { cache: {
       get: <T = unknown>(key: string): T | null => {
         cacheOps.push({ op: 'get', key });
-        return (cacheStore.get(key) as T) ?? null;
+        return cacheStore.has(key) ? (cacheStore.get(key) as T) : null;
       },
       set: (key: string, value: unknown, ttlSeconds?: number): void => {
         const entry: CapturedCacheOp = { op: 'set', key, value };
@@ -589,7 +589,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     ...(enabledAdapters.has('kv') ? { kv: {
       get: <T = unknown>(key: string): T | null => {
         kvOps.push({ op: 'get', key });
-        return (kvStore.get(key) as T) ?? null;
+        return kvStore.has(key) ? (kvStore.get(key) as T) : null;
       },
       set: (key: string, value: unknown): void => {
         kvOps.push({ op: 'set', key, value });
@@ -689,6 +689,8 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
       dbMatchers.length = 0;
       searchMatchers.length = 0;
       entities.length = 0;
+      config = {};
+      secrets = {};
       cacheStore.clear();
       kvStore.clear();
     },

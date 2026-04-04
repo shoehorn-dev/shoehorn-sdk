@@ -332,7 +332,7 @@ export interface AddonEntities {
    * ctx.log.info(`entity ${status}`, { serviceId: entity.serviceId });
    * ```
    */
-  upsert(entity: Omit<AddonEntity, 'createdAt' | 'updatedAt'>): { entity: AddonEntity; status: string };
+  upsert(entity: Omit<AddonEntity, 'createdAt' | 'updatedAt'>): { entity: AddonEntity; status: 'created' | 'updated' };
 
   /**
    * Delete an entity by its service ID.
@@ -347,7 +347,7 @@ export interface AddonEntities {
    * ctx.log.info("entity removed", { status });
    * ```
    */
-  delete(id: string): { status: string };
+  delete(id: string): { status: 'deleted' };
 }
 
 /**
@@ -921,4 +921,14 @@ declare global {
    * @returns The Base64-encoded representation.
    */
   function btoa(s: string): string;
+
+  /**
+   * Base64-decode a string.
+   *
+   * Provided by the Shoehorn runtime polyfill (not part of standard QuickJS).
+   *
+   * @param s - The Base64-encoded string to decode.
+   * @returns The decoded string.
+   */
+  function atob(s: string): string;
 }

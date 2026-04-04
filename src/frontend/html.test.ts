@@ -129,8 +129,8 @@ describe('h', () => {
     expect(() => h('div', { 'onclick=alert(1) x': 'y' })).toThrow();
   });
 
-  it('renders all standard void elements as self-closing', () => {
-    for (const tag of ['area', 'base', 'col', 'embed', 'link', 'meta', 'source', 'track', 'wbr']) {
+  it('renders all non-blocked void elements as self-closing', () => {
+    for (const tag of ['area', 'br', 'col', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']) {
       expect(h(tag, null)).toBe(`<${tag} />`);
     }
   });
@@ -321,5 +321,62 @@ describe('timeAgo', () => {
 
   it('returns "just now" for future dates', () => {
     expect(timeAgo('2025-06-15T13:00:00Z')).toBe('just now');
+  });
+});
+
+describe('defensive guards', () => {
+  it('null text and null href do not crash', () => {
+    const result = link(null as any, null as any);
+    expect(result).toContain('href="#"');
+  });
+
+  it('undefined text and undefined href do not crash', () => {
+    const result = link(undefined as any, undefined as any);
+    expect(result).toContain('href="#"');
+  });
+
+  it('throws for null tag name', () => {
+    expect(() => h(null as any, null)).toThrow('Invalid tag name');
+  });
+
+  it('throws for undefined tag name', () => {
+    expect(() => h(undefined as any, null)).toThrow('Invalid tag name');
+  });
+
+  it('ftp: URL is blocked', () => {
+    const result = link('text', 'ftp://server.com');
+    expect(result).toContain('href="#"');
+  });
+
+  it('file: URL is blocked', () => {
+    const result = link('text', 'file:///etc/passwd');
+    expect(result).toContain('href="#"');
+  });
+
+  it('data: URL is blocked', () => {
+    const result = link('text', 'data:text/html,<h1>hi</h1>');
+    expect(result).toContain('href="#"');
+  });
+
+  it('void elements silently drop children', () => {
+    const result = h('br', null, 'should be ignored');
+    expect(result).toBe('<br />');
+    expect(result).not.toContain('should be ignored');
+  });
+
+  it('blocks embed tag', () => {
+    expect(() => h('embed', { src: 'evil.swf' })).toThrow('Blocked tag');
+  });
+
+  it('blocks svg tag', () => {
+    expect(() => h('svg', null)).toThrow('Blocked tag');
+  });
+
+  it('blocks math tag', () => {
+    expect(() => h('math', null)).toThrow('Blocked tag');
+  });
+
+  it('blocks base tag', () => {
+    expect(() => h('base', { href: '/' })).toThrow('Blocked tag');
   });
 });

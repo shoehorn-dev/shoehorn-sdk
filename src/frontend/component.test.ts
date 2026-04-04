@@ -107,9 +107,10 @@ describe('wrapVanillaComponent', () => {
     // Should NOT throw — error is caught and rendered into container
     const cleanup = (wrapped as Function)(anchor, {});
     expect(typeof cleanup).toBe('function');
-    // Container should contain some error indication
+    // Container should contain error fallback message
     const container = parent.querySelector('div');
     expect(container).toBeTruthy();
+    expect(container!.innerHTML).toContain('failed to load');
   });
 
   it('does not throw when destroy throws', () => {
@@ -127,5 +128,52 @@ describe('wrapVanillaComponent', () => {
     expect(() => cleanup()).not.toThrow();
     // Container should still be removed
     expect(parent.querySelectorAll('div').length).toBe(0);
+  });
+});
+
+describe('defensive guards', () => {
+  it('renders error fallback for null factory', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const comp = wrapVanillaComponent(null as any);
+    const anchor = document.createComment('');
+    document.body.appendChild(anchor);
+    const teardown = (comp as any)(anchor, {});
+    const container = anchor.previousSibling as HTMLElement;
+    expect(container.innerHTML).toContain('failed to load');
+    teardown();
+    anchor.remove();
+    spy.mockRestore();
+  });
+
+  it('survives factory that returns null (no destroy)', () => {
+    const comp = wrapVanillaComponent((() => null) as any);
+    const anchor = document.createComment('');
+    document.body.appendChild(anchor);
+    const teardown = (comp as any)(anchor, {});
+    expect(() => teardown()).not.toThrow();
+    anchor.remove();
+  });
+
+  it('survives factory that returns undefined', () => {
+    const comp = wrapVanillaComponent((() => undefined) as any);
+    const anchor = document.createComment('');
+    document.body.appendChild(anchor);
+    const teardown = (comp as any)(anchor, {});
+    expect(() => teardown()).not.toThrow();
+    anchor.remove();
+  });
+
+  it('appends container when anchor is HTMLElement with no parentNode', () => {
+    const comp = wrapVanillaComponent(({ target }) => {
+      target.textContent = 'rendered';
+      return { destroy() {} };
+    });
+    // Create an HTMLElement not in the DOM (no parentNode)
+    const el = document.createElement('div');
+    const teardown = (comp as any)(el, {});
+    // Container should be appended as child of the element
+    expect(el.querySelector('div')).toBeTruthy();
+    expect(el.querySelector('div')!.textContent).toBe('rendered');
+    teardown();
   });
 });

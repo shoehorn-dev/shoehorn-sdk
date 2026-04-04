@@ -920,32 +920,39 @@ export const ADDON_STYLES = `
 `;
 
 /**
- * Inject the `sh-*` CSS classes into the document `<head>`.
+ * Inject the `sh-*` CSS classes into the document or a shadow root.
  *
  * Creates a `<style data-addon-styles="shoehorn-sdk">` element containing
- * {@link ADDON_STYLES} and appends it to `document.head`.
+ * {@link ADDON_STYLES} and appends it to the given target container.
  *
- * **Idempotent:** safe to call multiple times -- subsequent calls are no-ops.
- * The guard checks the DOM directly, so it works correctly across multiple
- * SDK instances and survives HMR cycles.
+ * **Idempotent:** safe to call multiple times on the same target --
+ * subsequent calls are no-ops. The guard checks the DOM directly, so it
+ * works correctly across multiple SDK instances and survives HMR cycles.
  *
- * @remarks Browser-only -- requires `document.head`. No-ops silently in
+ * @remarks Browser-only -- requires `document`. No-ops silently in
  * non-browser environments (SSR, Node.js tests without DOM).
+ *
+ * @param target - Where to inject the styles. Defaults to `document.head`.
+ *   Pass a `ShadowRoot` to scope styles within a shadow DOM boundary.
  *
  * @example
  * ```ts
  * import { injectStyles } from '@shoehorn-dev/addon-sdk/frontend';
  *
- * // Call once during addon initialization
+ * // Inject into document head (default)
  * injectStyles();
- * injectStyles(); // no-op, styles already present
+ *
+ * // Inject into a shadow root for encapsulated styling
+ * const shadow = element.attachShadow({ mode: 'open' });
+ * injectStyles(shadow);
  * ```
  */
-export function injectStyles(): void {
+export function injectStyles(target?: ParentNode): void {
   if (typeof document === 'undefined') return;
-  if (document.querySelector('style[data-addon-styles="shoehorn-sdk"]')) return;
+  const container = target ?? document.head;
+  if (container.querySelector('style[data-addon-styles="shoehorn-sdk"]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-addon-styles', 'shoehorn-sdk');
   style.textContent = ADDON_STYLES;
-  document.head.appendChild(style);
+  container.appendChild(style);
 }

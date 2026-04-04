@@ -54,3 +54,13 @@ describe('injectStyles', () => {
     expect(style!.textContent).toBe(ADDON_STYLES);
   });
 });
+
+describe('shadow DOM', () => {
+  it('re-creates if style element was removed from DOM', () => {
+    document.querySelector('style[data-addon-styles="shoehorn-sdk"]')?.remove();
+    injectStyles();
+    document.querySelector('style[data-addon-styles="shoehorn-sdk"]')!.remove();
+    injectStyles();
+    expect(document.querySelector('style[data-addon-styles="shoehorn-sdk"]')).toBeTruthy();
+  });
+});

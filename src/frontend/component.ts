@@ -24,31 +24,35 @@ export const DEFAULT_PROP_KEYS = [
  * Extract plain values from a Svelte 5 reactive props proxy.
  *
  * Svelte 5 passes props as a `Proxy` with getter traps. This function reads
- * each requested key, invoking it if it is a function (Svelte 5 getter style),
+ * each key, invoking it if it is a function (Svelte 5 getter style),
  * and collects defined values into a plain object.
  *
- * Properties that throw on access are silently skipped.
+ * Properties that throw on access are silently skipped. Svelte internal
+ * keys (starting with `$$`) are always excluded.
  *
  * @param props - The Svelte 5 reactive props proxy (or any object).
  *   Returns an empty object if `props` is falsy or not an object.
- * @param keys - Keys to extract. Defaults to {@link DEFAULT_PROP_KEYS}.
+ * @param keys - Explicit keys to extract. When omitted, all enumerable
+ *   non-internal keys are extracted — including custom addon props.
  * @returns A plain object containing only the keys that resolved to
  *   non-`undefined` values.
  *
  * @example
  * ```ts
  * const plain = extractPlainProps(svelteProps);
- * // { entityId: 'abc', addonSlug: 'jira-sync', ... }
+ * // { entityId: 'abc', addonSlug: 'jira-sync', myCustomProp: 'value', ... }
  * ```
  */
 export function extractPlainProps(
   props: Record<string, unknown>,
-  keys: readonly string[] = DEFAULT_PROP_KEYS,
+  keys?: readonly string[],
 ): Record<string, unknown> {
   const plain: Record<string, unknown> = {};
   if (!props || typeof props !== 'object') return plain;
 
-  for (const key of keys) {
+  const effectiveKeys = keys ?? Object.keys(props);
+  for (const key of effectiveKeys) {
+    if (key.startsWith('$$')) continue;
     try {
       const raw = (props as Record<string, unknown>)[key];
       const val = typeof raw === 'function' ? (raw as () => unknown)() : raw;
@@ -98,7 +102,7 @@ export function extractPlainProps(
  */
 export function wrapVanillaComponent<P extends Record<string, unknown>>(
   factory: ComponentFactory<P>,
-  propKeys: readonly string[] = DEFAULT_PROP_KEYS,
+  propKeys?: readonly string[],
 ): AddonComponent {
   function WrappedComponent(anchor: Node, props: Record<string, unknown>): () => void {
     const container = document.createElement('div');
@@ -116,7 +120,20 @@ export function wrapVanillaComponent<P extends Record<string, unknown>>(
 
     let instance: { destroy(): void } | null = null;
     try {
-      instance = factory({ target: container, props: plainProps as P });
+      const result = factory({ target: container, props: plainProps as P });
+      if (result != null && typeof (result as any).then === 'function') {
+        console.warn(
+          '[shoehorn-sdk] Component factory returned a Promise. ' +
+          'Factories must be synchronous — async setup will not render correctly. ' +
+          'Fetch data before calling the factory, or render a loading state and update later.',
+        );
+        instance = null;
+        container.innerHTML =
+          '<div style="padding:8px;color:hsl(0 72% 51%);font-size:12px;">' +
+          'Addon component failed to load (async factory).</div>';
+      } else {
+        instance = result;
+      }
     } catch (err) {
       // Error boundary: render fallback instead of crashing the host app
       console.error('[shoehorn-sdk] Addon component failed to load:', err);

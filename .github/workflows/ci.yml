@@ -17,6 +17,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      matrix:
+        node-version: ['20', '24']
 
     steps:
       - name: Checkout repository
@@ -27,7 +30,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
         with:
-          node-version: '24'
+          node-version: ${{ matrix.node-version }}
           check-latest: true
           cache: 'npm'
 
@@ -38,7 +41,7 @@ jobs:
         run: npm run check
 
       - name: Build
-        run: npm run build
+        run: npm run clean && npm run build
 
       - name: Run tests
         run: npm test

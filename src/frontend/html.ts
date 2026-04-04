@@ -23,7 +23,10 @@ const ESC_MAP: Record<string, string> = {
 };
 
 /** Dangerous tag names that must not be constructed. */
-const BLOCKED_TAGS = new Set(['script', 'style', 'iframe', 'object', 'form']);
+const BLOCKED_TAGS = new Set([
+  'script', 'style', 'iframe', 'object', 'form',
+  'embed', 'svg', 'math', 'base',
+]);
 
 /**
  * Standard HTML void elements (self-closing, no children).
@@ -37,6 +40,9 @@ const VOID_ELEMENTS = new Set([
 
 /** Valid badge variant names. */
 const VALID_VARIANTS = new Set<string>(['red', 'orange', 'yellow', 'green', 'blue', 'gray']);
+
+/** Pattern matching `on*` event-handler attribute names. */
+const EVENT_HANDLER_RE = /^on/i;
 
 /** Allowed URL schemes for link hrefs. */
 const SAFE_URL_PATTERN = /^(?:https?:\/\/|\/|#|mailto:)/i;
@@ -94,8 +100,8 @@ export function h(
   attrs?: Record<string, string> | null,
   ...children: string[]
 ): string {
-  if (!VALID_NAME.test(tag)) {
-    throw new Error(`Invalid tag name: "${tag}"`);
+  if (typeof tag !== 'string' || !VALID_NAME.test(tag)) {
+    throw new Error(`Invalid tag name: "${String(tag)}"`);
   }
   if (BLOCKED_TAGS.has(tag.toLowerCase())) {
     throw new Error(`Blocked tag: "${tag}"`);
@@ -107,7 +113,7 @@ export function h(
       if (!VALID_NAME.test(k)) {
         throw new Error(`Invalid attribute name: "${k}"`);
       }
-      if (/^on/i.test(k)) {
+      if (EVENT_HANDLER_RE.test(k)) {
         throw new Error(`Event handler attributes are blocked: "${k}"`);
       }
       attrStr += ` ${k}="${esc(v)}"`;
@@ -174,7 +180,7 @@ export function link(
   opts?: { external?: boolean },
 ): string {
   // Block dangerous URL schemes (javascript:, data:, vbscript:, etc.)
-  const trimmed = href.trim();
+  const trimmed = (href == null ? '' : String(href)).trim();
   const safeHref = SAFE_URL_PATTERN.test(trimmed) ? trimmed : '#';
   const attrs: Record<string, string> = { class: 'sh-link', href: safeHref };
   if (opts?.external) {
@@ -217,7 +223,7 @@ export function skeletons(count: number): string {
  *   - `"5m ago"` for minutes
  *   - `"3h ago"` for hours
  *   - `"2d ago"` for days (up to 29)
- *   - A locale-formatted date for 30+ days
+ *   - An ISO date string (`"2024-01-15"`) for 30+ days
  *   - `''` if `iso` is falsy
  *   - The HTML-escaped original `iso` string if parsing fails
  *
@@ -240,7 +246,7 @@ export function timeAgo(iso: string): string {
     if (hours < 24) return `${hours}h ago`;
     const days = Math.floor(hours / 24);
     if (days < 30) return `${days}d ago`;
-    return d.toLocaleDateString();
+    return d.toISOString().slice(0, 10);
   } catch {
     return esc(iso);
   }

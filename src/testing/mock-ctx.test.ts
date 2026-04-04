@@ -174,6 +174,19 @@ describe('createMockCtx', () => {
       expect(result.entities[0].serviceId).toBe('b');
     });
 
+    it('list() combines multiple filters', () => {
+      const entities = [
+        makeEntity({ serviceId: 'a', type: 'service', owner: 'team-a', lifecycle: 'production' }),
+        makeEntity({ serviceId: 'b', type: 'service', owner: 'team-b', lifecycle: 'production' }),
+        makeEntity({ serviceId: 'c', type: 'library', owner: 'team-a', lifecycle: 'production' }),
+        makeEntity({ serviceId: 'd', type: 'service', owner: 'team-a', lifecycle: 'deprecated' }),
+      ];
+      const { ctx } = createMockCtx({ entities });
+      const result = ctx.entities.list({ type: 'service', owner: 'team-a', lifecycle: 'production' });
+      expect(result.entities).toHaveLength(1);
+      expect(result.entities[0].serviceId).toBe('a');
+    });
+
     it('list() respects offset and limit', () => {
       const entities = Array.from({ length: 10 }, (_, i) =>
         makeEntity({ serviceId: `svc-${i}` }),
@@ -196,8 +209,7 @@ describe('createMockCtx', () => {
     });
 
     it('upsert() inserts new entity with timestamps', () => {
-      const entities: AddonEntity[] = [];
-      const { ctx } = createMockCtx({ entities });
+      const { ctx } = createMockCtx();
       const result = ctx.entities.upsert({
         serviceId: 'new-1',
         name: 'New',
@@ -207,23 +219,25 @@ describe('createMockCtx', () => {
       expect(result.entity.serviceId).toBe('new-1');
       expect(result.entity.createdAt).toBeTruthy();
       expect(result.entity.updatedAt).toBeTruthy();
-      expect(entities).toHaveLength(1);
+      expect(ctx.entities.list().total).toBe(1);
     });
 
     it('upsert() updates existing entity by serviceId', () => {
-      const entities = [makeEntity({ serviceId: 'svc-1', name: 'Old' })];
-      const { ctx } = createMockCtx({ entities });
+      const { ctx } = createMockCtx({
+        entities: [makeEntity({ serviceId: 'svc-1', name: 'Old' })],
+      });
       ctx.entities.upsert({ serviceId: 'svc-1', name: 'New', type: 'service' });
-      expect(entities).toHaveLength(1);
-      expect(entities[0].name).toBe('New');
+      expect(ctx.entities.list().total).toBe(1);
+      expect(ctx.entities.get('svc-1').entity.name).toBe('New');
     });
 
     it('delete() removes entity', () => {
-      const entities = [makeEntity({ serviceId: 'svc-1' })];
-      const { ctx } = createMockCtx({ entities });
+      const { ctx } = createMockCtx({
+        entities: [makeEntity({ serviceId: 'svc-1' })],
+      });
       const result = ctx.entities.delete('svc-1');
       expect(result.status).toBe('deleted');
-      expect(entities).toHaveLength(0);
+      expect(ctx.entities.list().total).toBe(0);
     });
 
     it('delete() throws for missing entity', () => {
@@ -291,11 +305,11 @@ describe('createMockCtx', () => {
   describe('upsert preserves createdAt', () => {
     it('keeps original createdAt when updating existing entity', () => {
       const original = makeEntity({ serviceId: 'svc-1', createdAt: '2024-01-01T00:00:00Z' });
-      const entities = [original];
-      const { ctx } = createMockCtx({ entities });
+      const { ctx } = createMockCtx({ entities: [original] });
       ctx.entities.upsert({ serviceId: 'svc-1', name: 'Updated', type: 'service' });
-      expect(entities[0].createdAt).toBe('2024-01-01T00:00:00Z');
-      expect(entities[0].name).toBe('Updated');
+      const { entity } = ctx.entities.get('svc-1');
+      expect(entity.createdAt).toBe('2024-01-01T00:00:00Z');
+      expect(entity.name).toBe('Updated');
     });
   });
 
@@ -705,10 +719,11 @@ describe('createMockCtx', () => {
     });
 
     it('clears entity store', () => {
-      const entities = [makeEntity({ serviceId: 'svc-1' })];
-      const mock = createMockCtx({ entities });
+      const mock = createMockCtx({
+        entities: [makeEntity({ serviceId: 'svc-1' })],
+      });
       mock.resetAll();
-      expect(entities).toHaveLength(0);
+      expect(mock.ctx.entities.list().total).toBe(0);
     });
 
     it('clears cache store', () => {
@@ -789,6 +804,50 @@ describe('createMockCtx', () => {
       expect(ctx.db).toBeUndefined();
       expect(ctx.search).toBeUndefined();
       expect(ctx.kv).toBeUndefined();
+    });
+  });
+
+  describe('defensive guards', () => {
+    it('survives config: null without crashing', () => {
+      const { ctx } = createMockCtx({ config: null as any });
+      expect(ctx.config.get('anything')).toBe('');
+    });
+
+    it('survives secrets: null without crashing', () => {
+      const { ctx } = createMockCtx({ secrets: null as any });
+      expect(ctx.secrets.get('anything')).toBe('');
+      expect(ctx.secrets.list()).toEqual([]);
+    });
+
+    it('set undefined is retrieved as undefined (has returns true)', () => {
+      const { ctx } = createMockCtx();
+      ctx.cache!.set('k', undefined);
+      expect(ctx.cache!.get('k')).toBeUndefined();
+      expect(ctx.cache!.has('k')).toBe(true);
+    });
+
+    it('set null is retrieved as null (has returns true)', () => {
+      const { ctx } = createMockCtx();
+      ctx.cache!.set('k', null);
+      expect(ctx.cache!.get('k')).toBeNull();
+      expect(ctx.cache!.has('k')).toBe(true);
+    });
+
+    it('calling method on disabled adapter throws TypeError', () => {
+      const { ctx } = createMockCtx({ adapters: [] });
+      expect(() => ctx.cache!.get('k')).toThrow(TypeError);
+      expect(() => ctx.events!.publish('t', {})).toThrow(TypeError);
+      expect(() => ctx.db!.query('SELECT 1')).toThrow(TypeError);
+      expect(() => ctx.search!.search('idx', 'q')).toThrow(TypeError);
+      expect(() => ctx.kv!.get('k')).toThrow(TypeError);
+      expect(() => ctx.notifications!.send('u', 't', 'b')).toThrow(TypeError);
+    });
+
+    it('optional chaining on disabled adapter is a safe no-op', () => {
+      const { ctx } = createMockCtx({ adapters: [] });
+      expect(ctx.cache?.get('k')).toBeUndefined();
+      expect(ctx.events?.publish('t', {})).toBeUndefined();
+      expect(ctx.kv?.has('k')).toBeUndefined();
     });
   });
 });

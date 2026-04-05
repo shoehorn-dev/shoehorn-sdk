@@ -390,7 +390,8 @@ export interface MockCtxResult {
 export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
   let config: Record<string, string> =
     options?.config != null && typeof options.config === 'object' ? { ...options.config } : {};
-  let secrets: Record<string, string> = options?.secrets && typeof options.secrets === 'object' ? { ...options.secrets } : {};
+  let secrets: Record<string, string> =
+    options?.secrets != null && typeof options.secrets === 'object' ? { ...options.secrets } : {};
   const entities = [...(options?.entities ?? [])];
   const addonMeta = {
     id: options?.addon?.id ?? 'test-addon',

@@ -388,7 +388,8 @@ export interface MockCtxResult {
  * ```
  */
 export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
-  let config: Record<string, string> = options?.config && typeof options.config === 'object' ? { ...options.config } : {};
+  let config: Record<string, string> =
+    options?.config != null && typeof options.config === 'object' ? { ...options.config } : {};
   let secrets: Record<string, string> = options?.secrets && typeof options.secrets === 'object' ? { ...options.secrets } : {};
   const entities = [...(options?.entities ?? [])];
   const addonMeta = {
@@ -457,6 +458,20 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
       get: (k: string) => config[k] ?? '',
     },
 
+    /**
+     * Mock implementation of {@link AddonContext['http']['request']}.
+     *
+     * Every invocation is appended to {@link httpRequests} before any
+     * matcher is evaluated, so requests are always captured even when an
+     * error is thrown.
+     *
+     * If a previously registered error matcher (via {@link mockHttpError}
+     * or similar helper) matches the given HTTP method and URL, this
+     * method will throw the configured error instead of returning a
+     * response.
+     *
+     * @throws {*} When an HTTP error matcher matches the request.
+     */
     http: {
       request: <T = unknown>(method: string, url: string, opts?: HttpRequestOptions): HttpResponse<T> => {
         httpRequests.push({ method, url, options: opts });
@@ -496,6 +511,13 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
       },
       upsert: (entity: Omit<AddonEntity, 'createdAt' | 'updatedAt'>) => {
         entityOps.push({ op: 'upsert', args: entity });
+        const requiredFields: (keyof AddonEntity)[] = ['serviceId', 'name', 'type'];
+        for (const field of requiredFields) {
+          // @ts-expect-error runtime validation of potentially incomplete input
+          if (!entity[field]) {
+            throw new Error(`Invalid entity for upsert: missing or empty required field "${String(field)}"`);
+          }
+        }
         const now = new Date().toISOString();
         const idx = entities.findIndex(e => e.serviceId === entity.serviceId);
         const isUpdate = idx >= 0;
@@ -661,7 +683,6 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     ): void {
       searchMatchers.push({ matcher, result });
     },
-    /** Clear captured operations. Does not remove matchers or store data. */
     reset(): void {
       logs.length = 0;
       httpRequests.length = 0;

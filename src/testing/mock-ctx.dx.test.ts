@@ -3,7 +3,6 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createMockCtx } from './mock-ctx.js';
-import type { AddonEntity } from '../backend/types.js';
 
 // ---------------------------------------------------------------------------
 // Entity shallow copy: nested fields (tags, links) still share references
@@ -379,17 +378,3 @@ describe('error message quality', () => {
       .toThrow('Entity not found: gone-service');
   });
 });
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function makeEntity(id: string): AddonEntity {
-  return {
-    serviceId: id,
-    name: id,
-    type: 'service',
-    createdAt: '2025-01-01T00:00:00Z',
-    updatedAt: '2025-01-01T00:00:00Z',
-  };
-}

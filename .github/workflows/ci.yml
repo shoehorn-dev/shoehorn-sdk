@@ -48,3 +48,15 @@ jobs:
 
       - name: Verify package contents
         run: npm pack --dry-run
+
+      - name: Install example dependencies
+        working-directory: examples/jira-sync
+        run: npm ci
+
+      - name: Type check example
+        working-directory: examples/jira-sync
+        run: npm run typecheck
+
+      - name: Build example
+        working-directory: examples/jira-sync
+        run: npm run build

@@ -1070,6 +1070,12 @@ const MyWidget = wrapVanillaComponent(createMyWidget);
 // Use in your frontend.ts exports
 ```
 
+Component factories must be synchronous. Start async work inside the factory
+and render a loading state while it completes; returning a Promise from the
+factory is treated as a load failure. Props are extracted once at mount time,
+so components that need to react to later host prop changes should manage that
+state explicitly in their own DOM/event code.
+
 You can also pass custom prop keys if your component uses non-standard props:
 
 ```typescript
@@ -1088,18 +1094,21 @@ const plain = extractPlainProps(svelteProps, ['entityId', 'config']);
 
 #### HTML Utilities
 
-Safe HTML builders that prevent XSS:
+HTML helpers for escaping user content and building addon markup:
 
 ```typescript
 import { esc, h, badge, link, skeletons, timeAgo } from '@shoehorn-dev/addon-sdk/frontend';
 
 esc(userInput)                              // HTML-escape a string
-h('div', { class: 'sh-body' }, 'content')  // Build an element
+h('div', { class: 'sh-body' }, esc(userInput))  // Build an element; escape user content in children
 badge('Active', 'green')                    // <span class="sh-badge sh-badge-green">Active</span>
 link('Docs', 'https://...', { external: true })  // <a class="sh-link" target="_blank" ...>
 skeletons(5)                                // 5x <div class="sh-skeleton"></div>
 timeAgo('2026-03-17T10:30:00Z')            // "2h ago"
 ```
+
+`h()` validates tag and attribute names and escapes attribute values, but it
+does not escape children. Pass user-controlled child text through `esc()` first.
 
 ### Testing
 

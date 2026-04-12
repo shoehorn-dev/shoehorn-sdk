@@ -6,6 +6,8 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ## [Unreleased]
 
+## [0.2.0-beta.0] - 2026-04-12
+
 ### Added
 
 - **Backend adapters** — six new optional `ctx` sub-objects, permission-gated via manifest:

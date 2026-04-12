@@ -1,14 +1,18 @@
 /**
  * HTML utility functions for Shoehorn addons.
  *
- * Safe HTML builders that prevent XSS and produce `sh-*` styled markup.
- * All functions that generate HTML escape user-supplied content automatically.
+ * HTML builders that help prevent XSS and produce `sh-*` styled markup.
+ * Helpers such as {@link esc}, {@link badge}, and {@link link} escape
+ * user-supplied text automatically. The lower-level {@link h} helper escapes
+ * tag names and attributes, but children are treated as already-safe HTML.
  *
  * **XSS Prevention Guarantees:**
  * - Tag and attribute names are validated against a strict alphanumeric pattern.
  * - Dangerous tags (`script`, `style`, `iframe`, `object`, `form`) are blocked.
- * - All attribute values and text content are escaped via {@link esc}, including
+ * - Attribute values are escaped via {@link esc}, including
  *   `<`, `>`, `&`, `"`, and `'` characters.
+ * - `h()` children must be escaped by callers with {@link esc} unless they
+ *   are already-safe HTML fragments.
  * - `javascript:` URLs are blocked in {@link link}.
  *
  * @module

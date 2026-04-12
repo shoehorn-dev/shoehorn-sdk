@@ -1,6 +1,6 @@
 {
   "name": "@shoehorn-dev/addon-sdk",
-  "version": "0.1.0",
+  "version": "0.2.0-beta.0",
   "description": "SDK for building Shoehorn addons - types, UI helpers, and testing utilities",
   "type": "module",
   "sideEffects": false,
@@ -36,6 +36,7 @@
   },
   "files": [
     "dist",
+    "examples",
     "README.md",
     "changelog.md",
     "LICENSE"

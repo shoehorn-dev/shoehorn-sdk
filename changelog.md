@@ -6,6 +6,10 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ## [Unreleased]
 
+### Changed
+
+- `EntityType` now accepts k8s kinds (`deployment`, `statefulset`, `daemonset`, `cronjob`, `ingress`, `pod`) and any other platform-validated type string. Known types still autocomplete.
+
 ## [0.2.0-beta.0] - 2026-04-12
 
 ### Added

@@ -17,10 +17,16 @@
 // ---------------------------------------------------------------------------
 
 /**
- * Valid entity types accepted by the platform.
+ * Entity types accepted by the platform.
  *
  * Used to classify catalog entries. The value is stored as-is in the
  * catalog and is case-sensitive.
+ *
+ * The set is open. Kubernetes-imported entities use the lowercased k8s kind
+ * (e.g. `deployment`, `statefulset`), and CRD-derived kinds follow the same
+ * pattern. The platform validates the shape (`^[a-z][a-z0-9-]{0,31}$`) but
+ * does not restrict the value to a fixed list. Known literals autocomplete;
+ * any platform-validated string is also accepted.
  */
 export type EntityType =
   | 'service'
@@ -30,7 +36,14 @@ export type EntityType =
   | 'resource'
   | 'team'
   | 'component'
-  | 'system';
+  | 'system'
+  | 'deployment'
+  | 'statefulset'
+  | 'daemonset'
+  | 'cronjob'
+  | 'ingress'
+  | 'pod'
+  | (string & {});
 
 /**
  * Entity representation exposed to addons (subset of the full `CatalogEntity`
@@ -47,11 +60,11 @@ export interface AddonEntity {
   /**
    * Classification of this entity.
    *
-   * Restricted to the {@link EntityType} union — arbitrary strings are rejected
-   * by the platform.
+   * Accepts any {@link EntityType} value. Known literals autocomplete; the
+   * platform validates shape (kebab-case, max 32 chars) but the set is open.
    */
   type: EntityType;
-  /** Optional criticality tier (e.g. `"tier_1"`, `"tier_2"`). */
+  /** Optional service criticality: `"critical" | "high" | "medium" | "low"` (legacy metal aliases platinum/gold/silver/bronze still accepted). */
   tier?: string;
   /** Lifecycle stage (e.g. `"production"`, `"experimental"`, `"deprecated"`). */
   lifecycle?: string;
@@ -104,7 +117,7 @@ export interface EntityListFilter {
   /**
    * Filter by entity type.
    *
-   * Accepts an {@link EntityType} value (not an arbitrary string).
+   * Accepts any {@link EntityType} value, including k8s kinds and CRD-derived types.
    */
   type?: EntityType;
   /** Filter by lifecycle stage (exact match). */

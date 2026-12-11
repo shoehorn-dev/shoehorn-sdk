@@ -3,6 +3,8 @@ version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/"
+    cooldown:
+      default-days: 7
     target-branch: "main"
     schedule:
       interval: "weekly"
@@ -25,6 +27,8 @@ updates:
 
   - package-ecosystem: "github-actions"
     directory: "/"
+    cooldown:
+      default-days: 7
     target-branch: "main"
     schedule:
       interval: "weekly"

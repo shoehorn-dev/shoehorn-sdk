@@ -23,6 +23,8 @@ jobs:
     if: >-
       (github.event_name == 'release' && github.event.release.target_commitish == 'main') ||
       github.event_name == 'workflow_dispatch'
+    # GitHub-hosted on purpose: npm trusted publishing (OIDC) and --provenance
+    # don't accept self-hosted runners. Every other job runs on shoehorn-builder.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm-publish

@@ -862,7 +862,11 @@ export interface RouteRequest {
   path: string;
   /** Parsed query-string parameters. */
   query: Record<string, string>;
-  /** Request headers (keys are lower-cased). */
+  /**
+   * Request headers, keys lower-cased. From Shoehorn 0.8.0 only `accept`,
+   * `accept-language`, `content-type`, `user-agent`, `x-request-id` and
+   * `x-addon-*` reach the addon.
+   */
   headers: Record<string, string>;
   /** Raw request body, if present. */
   body?: string;
@@ -878,7 +882,7 @@ export interface RouteRequest {
  * function handler(req: RouteRequest): RouteResponse {
  *   return {
  *     status: 200,
- *     headers: { "Content-Type": "application/json" },
+ *     headers: { "X-Addon-Page": "2" },
  *     body: { ok: true },
  *   };
  * }
@@ -887,7 +891,11 @@ export interface RouteRequest {
 export interface RouteResponse {
   /** HTTP status code to return. */
   status: number;
-  /** Optional response headers. */
+  /**
+   * Optional response headers. From Shoehorn 0.8.0 only `Retry-After`,
+   * `Content-Language` and `X-Addon-*` names are kept (up to 20), and the
+   * answer is always JSON with `Cache-Control: no-store`.
+   */
   headers?: Record<string, string>;
   /** Response body. Objects are JSON-serialized by the platform automatically. */
   body: unknown;

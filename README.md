@@ -302,9 +302,10 @@ function handleListItems(): RouteResponse {
 Key rules:
 - **`ctx.config.get()` for text fields, `ctx.secrets.get()` for secrets** - Config fields with `type: "secret"` in the manifest are stored encrypted and must be read via `ctx.secrets.get()`. Using `ctx.config.get()` for a secret key will return an empty string. Your manifest must include `"secrets:read"` in `permissions.shoehorn`.
 - **No `++`/`--`** - QuickJS runtime has quirks; use `synced = synced + 1`
-- **`export` your functions** - The runtime looks for `sync` and `handleRoute` on the global scope
+- **`export` your functions** - The runtime looks for `sync` and `handleRoute` on the global scope. It checks for `handleRoute` and `handleWebhook` when it loads your addon, by running the bundle's top-level code without `ctx`. A call to one your bundle doesn't define gets a `404` and nothing runs
 - **`ctx` is global** - No need to import it; the SDK provides ambient types
 - **HTTP is synchronous** - `ctx.http.request()` blocks and returns the response (no async/await)
+- **Routes run with your addon's credentials** - `handleRoute` can't tell who called, and whoever calls a route sees what your addon's tokens can see. From Shoehorn 0.8.0 calling a route takes the `marketplace:user` role, a role that manages addons, or a key with `marketplace:call` or `marketplace:write`. The same permission covers every method, so keep `GET` routes free of side effects
 
 ### 7. Write the frontend (`src/frontend.ts` + `src/widget.ts`)
 
@@ -509,11 +510,15 @@ shoehorn addon publish
 shoehorn addon publish --dir ./addons/my-addon
 ```
 
-The CLI reads `manifest.json`, uploads `dist/addon.js` (backend) and `dist/frontend.js` (frontend) to the platform.
+The CLI reads `manifest.json`, uploads `dist/addon.js` (backend) and `dist/frontend.js` (frontend) to the platform. From Shoehorn 0.8.0 the manifest and the backend go up in one request, and your installation loads the new version straight away.
+
+When a new version asks for permissions the published one doesn't have, in `permissions.shoehorn` or `permissions.network`, the CLI lists them and asks before it publishes. In CI there's nobody to ask, so name them up front: `shoehorn addon publish --accept-permissions 'entities:write,https://api.example.com/*'`.
 
 **Required API key scopes**: Create a key at **Admin > Security > API Keys** with the **Addon Publisher** preset, which includes:
-- `marketplace:write` - publish manifests, upload bundles
+- `marketplace:admin` - publish manifests, upload bundles
 - `admin:write` - configure addon secrets (API tokens, credentials)
+
+From Shoehorn 0.8.0, `marketplace:write` installs and configures addons but doesn't publish them. To publish with your own personal access token, pick the **Addon Publisher** preset when you create it. The token gets `marketplace:admin` but not `admin:write`, and you need the `marketplace:admin` or `tenant:admin` role.
 
 ### 10. Local Testing (without publishing)
 
@@ -523,7 +528,7 @@ You can test your addon locally against a running Shoehorn instance without depl
 
 #### Step 1: Create an API key
 
-Go to **Admin > Security > API Keys** and create a key with the **Addon Publisher** preset (or manually select `marketplace:write` + `admin:write`).
+Go to **Admin > Security > API Keys** and create a key with the **Addon Publisher** preset (or manually select `marketplace:admin` + `admin:write`).
 
 #### Step 2: Authenticate the CLI
 

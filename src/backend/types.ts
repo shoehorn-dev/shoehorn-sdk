@@ -256,8 +256,9 @@ export interface AddonConfig {
 /**
  * HTTP client available as `ctx.http`.
  *
- * Requires `network_access` to be declared in the addon manifest; requests to
- * URLs not matching the manifest allowlist are rejected by the host bridge.
+ * Requires `addon.permissions.network` in the manifest. A request, and every
+ * redirect it follows, must match one of its patterns with a method listed
+ * for it; anything else is rejected by the host bridge.
  *
  * **Important:** All calls are synchronous by design. The QuickJS host bridge
  * blocks the JavaScript thread until the Go HTTP client returns a response
@@ -267,16 +268,18 @@ export interface AddonHttp {
   /**
    * Make a synchronous HTTP request.
    *
-   * Only URLs matching the `network_access` allowlist in the addon manifest
-   * are permitted. The call blocks until the Go host completes the request.
+   * Only URLs and methods in the manifest's `permissions.network` are
+   * permitted, redirects included. The call blocks until the Go host completes
+   * the request.
    *
    * @typeParam T - Expected shape of the JSON response body.
    * @param method  - HTTP method (e.g. `"GET"`, `"POST"`, `"PUT"`, `"DELETE"`).
    * @param url     - Fully-qualified URL to request.
    * @param options - Optional request body, headers, and timeout.
    * @returns The HTTP response including status, parsed body, and headers.
-   * @throws Will throw if the URL is not in the manifest's `network_access` list
-   *         or if the request exceeds the timeout.
+   * @throws Will throw if the URL or method isn't in the manifest's
+   *         `permissions.network`, if a redirect leads somewhere it isn't, or if
+   *         the request exceeds the timeout.
    *
    * @example
    * ```ts
@@ -817,7 +820,7 @@ export interface AddonContext {
   log: AddonLogger;
   /** Key-value configuration access. */
   config: AddonConfig;
-  /** Synchronous HTTP client (subject to manifest `network_access` allowlist). */
+  /** Synchronous HTTP client, limited to the manifest's `permissions.network`. */
   http: AddonHttp;
   /** Entity CRUD operations (requires `entities` permission scope). */
   entities: AddonEntities;

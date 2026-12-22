@@ -780,7 +780,7 @@ they are only injected into the VM when declared in the manifest's permissions.
 
 | API | Permission | Description |
 |-----|------------|-------------|
-| `ctx.log` | *(always available)* | Structured logging (`info`, `warn`, `error`, `debug`). Logs are visible in Admin > Addons > Logs. |
+| `ctx.log` | *(always available)* | Structured logging (`info`, `warn`, `error`, `debug`). Logs are visible in Admin > Addons > Logs. From Shoehorn 0.8.0 a run may write 1,000 lines and 1 MiB, and an addon 50 lines a second with bursts of 500; a message is cut at 4,096 bytes, and a line keeps up to 20 fields of up to 1,024 bytes each. Your lines reach Shoehorn's own log at Info, with your level in `addon_level`. |
 | `ctx.config` | *(always available)* | Read-only access to text config values set by admins. `ctx.config.get('key')` |
 | `ctx.secrets` | `secrets:read` | Read-only access to encrypted secrets (AES-256-GCM). `ctx.secrets.get('key')`, `ctx.secrets.list()` |
 | `ctx.http` | `network` permission | Synchronous HTTP client. Requests and the redirects they follow are limited to the URLs and methods in `permissions.network`. Rate-limited. |

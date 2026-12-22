@@ -178,7 +178,8 @@ export function sync(): { synced: number; total?: number; error?: string } {
     for (let i = 0; i < issues.length; i++) {
       const issue = issues[i];
       const entity: EntityUpsert = {
-        serviceId: 'jira-' + issue.key,
+        // Shoehorn 0.8.0: an addon's ids start with its slug and a colon, in lowercase.
+        serviceId: 'jira-sync:' + issue.key.toLowerCase(),
         name: issue.key + ': ' + (issue.fields.summary || 'Untitled'),
         type: 'component',
         description: truncate(issue.fields.description || '', 4000),

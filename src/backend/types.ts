@@ -53,15 +53,22 @@ export type EntityType =
  * platform and are read-only from the addon's perspective.
  */
 export interface AddonEntity {
-  /** Unique service identifier. Used as the primary key for CRUD operations. */
+  /**
+   * Unique service identifier, the primary key for CRUD operations. From
+   * Shoehorn 0.8.0 an id your addon writes starts with its slug and a colon
+   * (`my-addon:item-1`): lowercase letters, digits, hyphens and colons, at most
+   * 200 characters.
+   */
   serviceId: string;
   /** Human-readable display name. */
   name: string;
   /**
    * Classification of this entity.
    *
-   * Accepts any {@link EntityType} value. Known literals autocomplete; the
-   * platform validates shape (kebab-case, max 32 chars) but the set is open.
+   * Entities read from the catalog can hold any {@link EntityType} value.
+   * An addon writes `service`, `library`, `website`, `api`, `resource`,
+   * `component` or `system`; from Shoehorn 0.8.0 `team` is refused, as teams
+   * come from the identity provider or the admin pages.
    */
   type: EntityType;
   /** Optional service criticality: `"critical" | "high" | "medium" | "low"` (legacy metal aliases platinum/gold/silver/bronze still accepted). */

@@ -306,6 +306,7 @@ Key rules:
 - **`ctx` is global** - No need to import it; the SDK provides ambient types
 - **HTTP is synchronous** - `ctx.http.request()` blocks and returns the response (no async/await)
 - **Routes run with your addon's credentials** - `handleRoute` can't tell who called, and whoever calls a route sees what your addon's tokens can see. From Shoehorn 0.8.0 calling a route takes the `marketplace:user` role, a role that manages addons, or a key with `marketplace:call` or `marketplace:write`. The same permission covers every method, so keep `GET` routes free of side effects
+- **Entity ids start with your slug** - From Shoehorn 0.8.0 an entity your addon writes has an id that starts with the addon's slug and a colon (`my-addon:item-1`), in lowercase letters, digits, hyphens and colons, at most 200 characters. Ids can't be ones the crawler or the Kubernetes agent use, and addons can't write `team` entities: teams come from the identity provider or the admin pages
 - **Route headers are a short list** - From Shoehorn 0.8.0 your answer keeps only the `Retry-After`, `Content-Language` and `X-Addon-*` headers you set (up to 20), and is never cached. `req.headers` holds only `accept`, `accept-language`, `content-type`, `user-agent`, `x-request-id` and `x-addon-*` (and `x-webhook-event` in `handleWebhook`)
 - **Errors from Shoehorn are short** - When a `ctx.*` call fails on Shoehorn's side, such as a database error, it throws a short message like `get entity failed`; the cause goes to the API log, not to your code
 

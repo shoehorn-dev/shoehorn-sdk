@@ -9,6 +9,7 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 ### Changed
 
 - The README covers `async` handlers, handlers that return nothing, and timers, as they work from Shoehorn 0.8.0.
+- `SyncResult` and the README say what makes a sync a failed one, and when Shoehorn 0.8.0 switches an addon off.
 - `@shoehorn-dev/addon-sdk/frontend` isn't supported in the SDK preview: Shoehorn 0.8.0 doesn't load addon widgets and tabs. The entry point stays, so existing projects still build.
 - `EntityType` now accepts k8s kinds (`deployment`, `statefulset`, `daemonset`, `cronjob`, `ingress`, `pod`) and any other platform-validated type string. Known types still autocomplete.
 

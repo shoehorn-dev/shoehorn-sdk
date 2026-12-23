@@ -308,6 +308,7 @@ Key rules:
 - **`ctx` is global** - No need to import it; the SDK provides ambient types
 - **HTTP is synchronous** - `ctx.http.request()` blocks and returns the response, so there's nothing to await
 - **Handlers can be `async`** - From Shoehorn 0.8.0 `sync`, `handleRoute` and `handleWebhook` can return a promise. Shoehorn waits for it, up to the run's time limit, and a rejection counts as a failed run. Earlier versions answer with an empty response and lose the error
+- **Report a failed sync, don't throw** - Return `{ success: false, message }` when the other system is down or refuses you. From Shoehorn 0.8.0 the run is kept as failed with your message, and the next one still runs. Five scheduled syncs in a row that throw or run out of time switch the addon off
 - **A handler can return nothing** - A route or webhook that returns `undefined` or `null` answers `204`. Anything else has to survive `JSON.stringify`: dates become strings, and a `BigInt` or a circular object fails the run
 - **The run ends with your answer** - Promises you didn't await still finish. Timers that are still waiting are dropped, with a line in the addon's log
 - **Routes run with your addon's credentials** - `handleRoute` can't tell who called, and whoever calls a route sees what your addon's tokens can see. From Shoehorn 0.8.0 calling a route takes the `marketplace:user` role, a role that manages addons, or a key with `marketplace:call` or `marketplace:write`. The same permission covers every method, so keep `GET` routes free of side effects
@@ -631,6 +632,8 @@ All commands use the `shoehorn` CLI. Install it from the [CLI releases](https://
 | `shoehorn addon disable <slug>` | Disable an addon without uninstalling |
 | `shoehorn addon status <slug>` | Show addon runtime status |
 | `shoehorn addon logs <slug>` | View addon logs (use `--limit N` to control count) |
+| `shoehorn addon sync <slug>` | Run the sync now and print how it went |
+| `shoehorn addon runs <slug>` | List the last syncs, with their errors |
 
 ---
 

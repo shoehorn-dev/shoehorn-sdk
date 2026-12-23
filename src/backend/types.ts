@@ -911,6 +911,11 @@ export interface RouteResponse {
 /**
  * Result returned by addon sync functions (scheduled or manually triggered).
  *
+ * From Shoehorn 0.8.0 every sync is kept with its outcome. It has failed when the
+ * function throws, runs out of time, or returns `success: false`. Five scheduled
+ * syncs in a row that throw or run out of time switch the addon off; a returned
+ * `success: false` never does, so return it when the other system is down.
+ *
  * @example
  * ```ts
  * function sync(): SyncResult {
@@ -920,13 +925,13 @@ export interface RouteResponse {
  * ```
  */
 export interface SyncResult {
-  /** Whether the sync completed without fatal errors. */
+  /** Whether the sync completed without fatal errors. `false` marks the run as failed. */
   success: boolean;
-  /** Optional human-readable summary of the sync outcome. */
+  /** Summary of the outcome. On a failed sync it's shown as the addon's last error. */
   message?: string;
   /** Number of items successfully synced (for observability). */
   itemsSynced?: number;
-  /** List of non-fatal error messages encountered during the sync. */
+  /** Non-fatal errors met during the sync. They don't make the run a failed one. */
   errors?: string[];
 }
 

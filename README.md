@@ -4,6 +4,8 @@
 
 SDK for building Shoehorn addons. Provides TypeScript types, UI styling, component helpers, HTML utilities, and testing mocks.
 
+> The SDK preview in Shoehorn 0.8.0 doesn't load addon UI. Widgets and tabs don't show, and `shoehorn addon publish` doesn't upload `dist/frontend.js`. The backend isn't affected.
+
 ## Getting Started
 
 There are two ways to start building an addon:
@@ -17,7 +19,7 @@ npm install
 shoehorn addon dev                  # watch mode with auto-rebuild
 ```
 
-> **Tiers**: `--tier declarative` (config-only, no code), `--tier scripted` (default, backend + frontend), `--tier full` (advanced, custom runtime hooks).
+> **Tiers**: `--tier declarative` (config-only, no code), `--tier scripted` (default, runs your backend code), `--tier full` (advanced, custom runtime hooks).
 
 ### Option B: Copy a working example
 
@@ -127,7 +129,7 @@ Key fields:
 - **`sync.schedule`** - Cron expression for background sync
 - **`sync.function`** - Exported function name the runtime calls
 - **`config`** - Admin-configurable settings (shown in the addon settings UI)
-- **`frontend.widgets`** / **`frontend.entityTabs`** - UI extension points
+- **`frontend.widgets`** / **`frontend.entityTabs`** - UI extension points, not loaded in the SDK preview
 
 ### 3. Create `package.json`
 
@@ -311,6 +313,8 @@ Key rules:
 - **Errors from Shoehorn are short** - When a `ctx.*` call fails on Shoehorn's side, such as a database error, it throws a short message like `get entity failed`; the cause goes to the API log, not to your code
 
 ### 7. Write the frontend (`src/frontend.ts` + `src/widget.ts`)
+
+Skip this step for the SDK preview: Shoehorn 0.8.0 doesn't load addon UI.
 
 The frontend is an ESM module loaded by Shoehorn's addon loader. Components are vanilla JS (not Svelte) to avoid runtime conflicts. The SDK provides `wrapVanillaComponent` to make them Svelte 5 compatible.
 
@@ -513,7 +517,7 @@ shoehorn addon publish
 shoehorn addon publish --dir ./addons/my-addon
 ```
 
-The CLI reads `manifest.json`, uploads `dist/addon.js` (backend) and `dist/frontend.js` (frontend) to the platform. From Shoehorn 0.8.0 the manifest and the backend go up in one request, and your installation loads the new version straight away.
+The CLI uploads `manifest.json` and `dist/addon.js` to the platform. From Shoehorn 0.8.0 they go up in one request, and your installation loads the new version straight away. `dist/frontend.js` stays behind, because the SDK preview doesn't load addon UI. Older Shoehorn versions still get it.
 
 When a new version asks for permissions the published one doesn't have, in `permissions.shoehorn` or `permissions.network`, the CLI lists them and asks before it publishes. In CI there's nobody to ask, so name them up front: `shoehorn addon publish --accept-permissions 'entities:write,https://api.example.com/*'`.
 
@@ -942,6 +946,8 @@ function handleSync(): SyncResult {
 | `NotificationOptions` | Notification options (level, url, entityId) |
 
 ### Frontend Helpers
+
+Not supported in the SDK preview: Shoehorn 0.8.0 doesn't load addon UI.
 
 #### Styles
 

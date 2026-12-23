@@ -306,7 +306,10 @@ Key rules:
 - **No `++`/`--`** - QuickJS runtime has quirks; use `synced = synced + 1`
 - **`export` your functions** - The runtime looks for `sync` and `handleRoute` on the global scope. It checks for `handleRoute` and `handleWebhook` when it loads your addon, by running the bundle's top-level code without `ctx`. A call to one your bundle doesn't define gets a `404` and nothing runs
 - **`ctx` is global** - No need to import it; the SDK provides ambient types
-- **HTTP is synchronous** - `ctx.http.request()` blocks and returns the response (no async/await)
+- **HTTP is synchronous** - `ctx.http.request()` blocks and returns the response, so there's nothing to await
+- **Handlers can be `async`** - From Shoehorn 0.8.0 `sync`, `handleRoute` and `handleWebhook` can return a promise. Shoehorn waits for it, up to the run's time limit, and a rejection counts as a failed run. Earlier versions answer with an empty response and lose the error
+- **A handler can return nothing** - A route or webhook that returns `undefined` or `null` answers `204`. Anything else has to survive `JSON.stringify`: dates become strings, and a `BigInt` or a circular object fails the run
+- **The run ends with your answer** - Promises you didn't await still finish. Timers that are still waiting are dropped, with a line in the addon's log
 - **Routes run with your addon's credentials** - `handleRoute` can't tell who called, and whoever calls a route sees what your addon's tokens can see. From Shoehorn 0.8.0 calling a route takes the `marketplace:user` role, a role that manages addons, or a key with `marketplace:call` or `marketplace:write`. The same permission covers every method, so keep `GET` routes free of side effects
 - **Entity ids start with your slug** - From Shoehorn 0.8.0 an entity your addon writes has an id that starts with the addon's slug and a colon (`my-addon:item-1`), in lowercase letters, digits, hyphens and colons, at most 200 characters. Ids can't be ones the crawler or the Kubernetes agent use, and addons can't write `team` entities: teams come from the identity provider or the admin pages
 - **Route headers are a short list** - From Shoehorn 0.8.0 your answer keeps only the `Retry-After`, `Content-Language` and `X-Addon-*` headers you set (up to 20), and is never cached. `req.headers` holds only `accept`, `accept-language`, `content-type`, `user-agent`, `x-request-id` and `x-addon-*` (and `x-webhook-event` in `handleWebhook`)
@@ -835,12 +838,12 @@ ctx.notifications?.send("user-123", "SLA Breach", "Response time > 500ms", { lev
 
 The backend runs in a QuickJS sandbox, not Node.js. Key differences:
 
-- **No `async`/`await`** - All host functions (`ctx.http.request`, `ctx.entities.upsert`, etc.) are synchronous
+- **`ctx` calls are synchronous** - `ctx.http.request`, `ctx.entities.upsert` and the rest return their result directly. `async`/`await` works in your own code and in your handlers (from Shoehorn 0.8.0)
 - **No `process.env`** - Use `ctx.config.get()` and `ctx.secrets.get()` instead
 - **No `++`/`--` operators** - Use `count = count + 1` (QuickJS runtime quirk)
 - **No Node.js APIs** - No `fs`, `path`, `crypto`, `Buffer`, etc.
 - **No `fetch()`** - Use `ctx.http.request(method, url, opts)` instead
-- **No `setTimeout`/`setInterval`** - Use the `sync.schedule` cron in manifest.json for periodic work
+- **Timers only run while your handler does** - `setTimeout` works if you await it. Use the `sync.schedule` cron in manifest.json for periodic work
 - **Memory limit** - Each addon VM has a memory cap (configurable by platform admin)
 
 ---

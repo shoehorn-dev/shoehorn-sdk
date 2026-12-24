@@ -5,6 +5,7 @@ export type {
   CapturedLog,
   CapturedHttpRequest,
   CapturedEntityOp,
+  CapturedStateOp,
   CapturedCacheOp,
   CapturedEventOp,
   CapturedDbOp,

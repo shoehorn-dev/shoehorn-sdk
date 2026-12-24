@@ -6,8 +6,15 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ## [Unreleased]
 
+### Added
+
+- `ctx.entities.upsertMany()`, which writes up to 100 entities in one call and lists the ones it refused. Needs Shoehorn 0.8.0.
+- `ctx.state`, which keeps up to 100 small values between runs, such as how far a sync got. Needs Shoehorn 0.8.0.
+- `createMockCtx()` has both, with Shoehorn's limits, a `state` option and `stateOps`.
+
 ### Changed
 
+- The README says how Shoehorn 0.8.0 paces HTTP, entity and state calls, and how to sync more than fits in one run.
 - The README covers `async` handlers, handlers that return nothing, and timers, as they work from Shoehorn 0.8.0.
 - `SyncResult` and the README say what makes a sync a failed one, and when Shoehorn 0.8.0 switches an addon off.
 - The README says how `sync.schedule` works from Shoehorn 0.8.0: real cron in UTC, checked when you publish.

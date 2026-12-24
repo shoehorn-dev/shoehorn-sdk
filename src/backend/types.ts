@@ -358,6 +358,23 @@ export interface AddonEntities {
   upsert(entity: Omit<AddonEntity, 'createdAt' | 'updatedAt'>): { entity: AddonEntity; status: 'created' | 'updated' };
 
   /**
+   * Create or update up to 100 entities in one call (Shoehorn 0.8.0 and later).
+   *
+   * An entity that can't be written doesn't stop the others: it's listed in `failed` with its
+   * place in the array and the reason. Entities that already have these values are left alone.
+   *
+   * @param entities - At most 100 entities, each `serviceId` once.
+   * @throws When nothing could be written, for example without `entities:write` or with more than 100.
+   *
+   * @example
+   * ```ts
+   * const { created, updated, failed } = ctx.entities.upsertMany(batch);
+   * for (const f of failed) ctx.log.warn("entity refused", { id: f.serviceId, reason: f.error });
+   * ```
+   */
+  upsertMany(entities: Omit<AddonEntity, 'createdAt' | 'updatedAt'>[]): EntityBatchResult;
+
+  /**
    * Delete an entity by its service ID.
    *
    * @param id - The unique `serviceId` of the entity to delete.
@@ -676,6 +693,56 @@ export interface AddonSearch {
 // ---------------------------------------------------------------------------
 
 /**
+ * What {@link AddonEntities.upsertMany} did with a batch.
+ */
+export interface EntityBatchResult {
+  /** Entities that are new. */
+  created: number;
+  /** Entities with at least one changed value. */
+  updated: number;
+  /** Entities that already had these values. */
+  unchanged: number;
+  /** Entities that weren't written, in the order you passed them. */
+  failed: EntityBatchFailure[];
+}
+
+/** One entity {@link AddonEntities.upsertMany} didn't write. */
+export interface EntityBatchFailure {
+  /** Its place in the array you passed, from 0. */
+  index: number;
+  /** Its `serviceId`, or an empty string when it had none. */
+  serviceId: string;
+  /** Why it wasn't written. */
+  error: string;
+}
+
+/**
+ * What the addon remembers between runs, such as how far a sync got (Shoehorn 0.8.0 and later).
+ *
+ * Needs no permission. Holds up to 100 keys of up to 128 characters, each with up to 64 KB of
+ * JSON. The values survive a new version, a config change and a restart, and are deleted when
+ * the addon is uninstalled. They aren't encrypted, so keep credentials in secrets.
+ *
+ * @example
+ * ```ts
+ * const page = ctx.state.get<number>("next-page") ?? 0;
+ * // ... sync one page ...
+ * ctx.state.set("next-page", page + 1);
+ * ```
+ */
+export interface AddonState {
+  /** The stored value, or `null` when the key isn't set. */
+  get<T = unknown>(key: string): T | null;
+  /**
+   * Store a JSON value under a key.
+   * @throws When the value isn't JSON or is over 64 KB, or for a new key when there are 100 already.
+   */
+  set(key: string, value: unknown): void;
+  /** Remove a key. Does nothing when it isn't set. */
+  delete(key: string): void;
+}
+
+/**
  * Persistent key-value store available as `ctx.kv`.
  *
  * Backed by PostgreSQL JSONB on the Go host. Unlike {@link AddonCache}, data
@@ -833,6 +900,8 @@ export interface AddonContext {
   entities: AddonEntities;
   /** Read-only secret storage. */
   secrets: AddonSecrets;
+  /** What the addon remembers between runs. */
+  state: AddonState;
   /** Metadata about the currently executing addon. */
   addon: AddonMetadata;
 

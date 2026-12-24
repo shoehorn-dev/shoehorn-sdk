@@ -25,6 +25,7 @@
 import type {
   AddonContext,
   AddonEntity,
+  EntityBatchResult,
   AddonEvent,
   DbQueryResult,
   EntityListFilter,
@@ -84,12 +85,29 @@ export interface CapturedHttpRequest {
  * - `get` / `delete` — the entity `serviceId` string.
  * - `list` — the {@link EntityListFilter} (or `undefined` if none).
  * - `upsert` — the entity object (without `createdAt` / `updatedAt`).
+ * - `upsertMany` — the array of entities.
  */
 export interface CapturedEntityOp {
   /** The type of entity operation performed. */
-  op: 'get' | 'list' | 'upsert' | 'delete';
+  op: 'get' | 'list' | 'upsert' | 'upsertMany' | 'delete';
   /** The arguments passed to the operation (shape depends on {@link op}). */
   args: unknown;
+}
+
+// Shoehorn's own limits, so a test fails where production would.
+const MAX_ENTITY_BATCH = 100;
+const MAX_STATE_KEYS = 100;
+const MAX_STATE_KEY_LENGTH = 128;
+const MAX_STATE_VALUE_BYTES = 64 * 1024;
+
+/** A captured `ctx.state` operation. */
+export interface CapturedStateOp {
+  /** The type of state operation performed. */
+  op: 'get' | 'set' | 'delete';
+  /** The key. */
+  key: string;
+  /** The value (for `set` operations). */
+  value?: unknown;
 }
 
 /** A captured cache operation made via `ctx.cache.*()`. */
@@ -182,10 +200,12 @@ export interface MockCtxOptions {
   secrets?: Record<string, string>;
   /**
    * Seed entities for the in-memory entity store.
-   * These are used by `ctx.entities.get()`, `list()`, `upsert()`, and `delete()`.
+   * These are used by `ctx.entities.get()`, `list()`, `upsert()`, `upsertMany()` and `delete()`.
    * The array is mutated in place by upsert/delete operations.
    */
   entities?: AddonEntity[];
+  /** What `ctx.state` holds from earlier runs. Defaults to `{}`. */
+  state?: Record<string, unknown>;
   /** Seed data for the in-memory cache store. Defaults to `{}`. */
   cache?: Record<string, unknown>;
   /** Seed data for the in-memory KV store. Defaults to `{}`. */
@@ -229,6 +249,8 @@ export interface MockCtxResult {
   httpRequests: CapturedHttpRequest[];
   /** All entity operations captured in order. Cleared by {@link reset}. */
   entityOps: CapturedEntityOp[];
+  /** All `ctx.state` operations captured in order. Cleared by {@link reset}. */
+  stateOps: CapturedStateOp[];
   /** All cache operations captured in order. Cleared by {@link reset}. */
   cacheOps: CapturedCacheOp[];
   /** All event bus operations captured in order. Cleared by {@link reset}. */
@@ -313,11 +335,11 @@ export interface MockCtxResult {
     result: SearchResult,
   ): void;
   /**
-   * Clear all captured operations (logs, HTTP requests, entity ops, cache ops,
+   * Clear all captured operations (logs, HTTP requests, entity ops, state ops, cache ops,
    * event ops, db ops, search ops, kv ops, notification ops).
    *
    * This does **not** remove registered HTTP/DB/search response/error matchers,
-   * nor does it reset the entity/cache/kv stores or config/secrets. Useful for
+   * nor does it reset the entity/state/cache/kv stores or config/secrets. Useful for
    * isolating assertions between sequential calls in a single test.
    */
   reset(): void;
@@ -406,6 +428,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
   const logs: CapturedLog[] = [];
   const httpRequests: CapturedHttpRequest[] = [];
   const entityOps: CapturedEntityOp[] = [];
+  const stateOps: CapturedStateOp[] = [];
   const cacheOps: CapturedCacheOp[] = [];
   const eventOps: CapturedEventOp[] = [];
   const dbOps: CapturedDbOp[] = [];
@@ -414,6 +437,10 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
   const notificationOps: CapturedNotificationOp[] = [];
 
   // -- In-memory stores --
+  // JSON text, as Shoehorn stores it: a value read back is a copy.
+  const stateStore = new Map<string, string>(
+    Object.entries(options?.state ?? {}).map(([k, v]) => [k, JSON.stringify(v)]),
+  );
   const cacheStore = new Map<string, unknown>(
     Object.entries(options?.cache ?? {}),
   );
@@ -445,6 +472,45 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
       if (fields !== undefined) entry.fields = fields;
       logs.push(entry);
     };
+  }
+
+  type EntityInput = Omit<AddonEntity, 'createdAt' | 'updatedAt'>;
+
+  function storeEntity(entity: EntityInput): { entity: AddonEntity; status: 'created' | 'updated' } {
+    const requiredFields: (keyof EntityInput)[] = ['serviceId', 'name', 'type'];
+    for (const field of requiredFields) {
+      if (!entity[field]) {
+        throw new Error(`Invalid entity for upsert: missing or empty required field "${String(field)}"`);
+      }
+    }
+    const now = new Date().toISOString();
+    const idx = entities.findIndex(e => e.serviceId === entity.serviceId);
+    const isUpdate = idx >= 0;
+    const createdAt = isUpdate ? entities[idx].createdAt : now;
+    const full: AddonEntity = { ...entity, createdAt, updatedAt: now } as AddonEntity;
+    if (isUpdate) {
+      entities[idx] = full;
+    } else {
+      entities.push(full);
+    }
+    return { entity: structuredClone(full), status: isUpdate ? 'updated' : 'created' };
+  }
+
+  // The fields Shoehorn compares to tell an unchanged entity from a changed one. An empty value
+  // and a missing one are the same to it.
+  function comparable(e: EntityInput): string {
+    return JSON.stringify([
+      e.name, e.type, e.tier || '', e.lifecycle || '', e.description || '', e.owner || '',
+      e.tags ?? [], (e.links ?? []).map(l => [l.name, l.url, l.icon || '']),
+    ]);
+  }
+
+  function checkStateKey(key: unknown): void {
+    if (typeof key !== 'string') throw new Error('ctx.state: the key has to be a string');
+    if (key === '') throw new Error('ctx.state: a key is required');
+    if ([...key].length > MAX_STATE_KEY_LENGTH) {
+      throw new Error(`ctx.state: a key has at most ${MAX_STATE_KEY_LENGTH} characters`);
+    }
   }
 
   const ctx: AddonContext = {
@@ -512,24 +578,34 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
       },
       upsert: (entity: Omit<AddonEntity, 'createdAt' | 'updatedAt'>) => {
         entityOps.push({ op: 'upsert', args: entity });
-        const requiredFields: (keyof AddonEntity)[] = ['serviceId', 'name', 'type'];
-        for (const field of requiredFields) {
-          // @ts-expect-error runtime validation of potentially incomplete input
-          if (!entity[field]) {
-            throw new Error(`Invalid entity for upsert: missing or empty required field "${String(field)}"`);
+        return storeEntity(entity);
+      },
+      upsertMany: (batch: EntityInput[]): EntityBatchResult => {
+        entityOps.push({ op: 'upsertMany', args: batch });
+        if (!Array.isArray(batch)) throw new Error('upsertMany takes an array of entities');
+        if (batch.length > MAX_ENTITY_BATCH) {
+          throw new Error(`upsertMany takes at most ${MAX_ENTITY_BATCH} entities, and got ${batch.length}`);
+        }
+        const result: EntityBatchResult = { created: 0, updated: 0, unchanged: 0, failed: [] };
+        const seen = new Set<string>();
+        batch.forEach((entity, index) => {
+          const serviceId = entity?.serviceId ?? '';
+          try {
+            if (serviceId && seen.has(serviceId)) {
+              throw new Error('an earlier entity in this call has the same serviceId');
+            }
+            const stored = entities.find(e => e.serviceId === serviceId);
+            if (stored && entity.name && entity.type && comparable(stored) === comparable(entity)) {
+              result.unchanged += 1;
+            } else {
+              result[storeEntity(entity ?? ({} as EntityInput)).status] += 1;
+            }
+            seen.add(serviceId);
+          } catch (e) {
+            result.failed.push({ index, serviceId, error: (e as Error).message });
           }
-        }
-        const now = new Date().toISOString();
-        const idx = entities.findIndex(e => e.serviceId === entity.serviceId);
-        const isUpdate = idx >= 0;
-        const createdAt = isUpdate ? entities[idx].createdAt : now;
-        const full: AddonEntity = { ...entity, createdAt, updatedAt: now } as AddonEntity;
-        if (isUpdate) {
-          entities[idx] = full;
-        } else {
-          entities.push(full);
-        }
-        return { entity: structuredClone(full), status: isUpdate ? 'updated' : 'created' };
+        });
+        return result;
       },
       delete: (id: string) => {
         entityOps.push({ op: 'delete', args: id });
@@ -537,6 +613,34 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         if (idx < 0) throw new Error(`Entity not found: ${id}`);
         entities.splice(idx, 1);
         return { status: 'deleted' };
+      },
+    },
+
+    state: {
+      get: <T = unknown>(key: string): T | null => {
+        checkStateKey(key);
+        stateOps.push({ op: 'get', key });
+        const stored = stateStore.get(key);
+        return stored === undefined ? null : (JSON.parse(stored) as T);
+      },
+      set: (key: string, value: unknown): void => {
+        checkStateKey(key);
+        const json = JSON.stringify(value) as string | undefined;
+        if (json === undefined) throw new Error(`ctx.state: the value of "${key}" can't be stored as JSON`);
+        const bytes = new TextEncoder().encode(json).length;
+        if (bytes > MAX_STATE_VALUE_BYTES) {
+          throw new Error(`ctx.state: the value of "${key}" is ${bytes} bytes as JSON, and ${MAX_STATE_VALUE_BYTES} is the most`);
+        }
+        if (!stateStore.has(key) && stateStore.size >= MAX_STATE_KEYS) {
+          throw new Error(`ctx.state: "${key}" would be one key too many, and ${MAX_STATE_KEYS} is the most`);
+        }
+        stateOps.push({ op: 'set', key, value });
+        stateStore.set(key, json);
+      },
+      delete: (key: string): void => {
+        checkStateKey(key);
+        stateOps.push({ op: 'delete', key });
+        stateStore.delete(key);
       },
     },
 
@@ -654,6 +758,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     logs,
     httpRequests,
     entityOps,
+    stateOps,
     cacheOps,
     eventOps,
     dbOps,
@@ -688,6 +793,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
       logs.length = 0;
       httpRequests.length = 0;
       entityOps.length = 0;
+      stateOps.length = 0;
       cacheOps.length = 0;
       eventOps.length = 0;
       dbOps.length = 0;
@@ -700,6 +806,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
       logs.length = 0;
       httpRequests.length = 0;
       entityOps.length = 0;
+      stateOps.length = 0;
       cacheOps.length = 0;
       eventOps.length = 0;
       dbOps.length = 0;
@@ -713,6 +820,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
       entities.length = 0;
       config = {};
       secrets = {};
+      stateStore.clear();
       cacheStore.clear();
       kvStore.clear();
     },

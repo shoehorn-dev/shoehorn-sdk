@@ -762,6 +762,7 @@ curl http://localhost:8080/api/v1/admin/addons/my-addon/secrets \
  dist/addon.js ──>│  QuickJS VM (backend sandbox)                  │
                   │    ctx.log / ctx.config / ctx.http              │
                   │    ctx.entities / ctx.secrets / ctx.addon       │
+                  │    ctx.state                                    │
                   │    ctx.cache    (Valkey/Redis)                  │
                   │    ctx.events   (Redpanda/Kafka)                │
                   │    ctx.db       (PostgreSQL read-only)          │
@@ -793,8 +794,9 @@ they are only injected into the VM when declared in the manifest's permissions.
 | `ctx.log` | *(always available)* | Structured logging (`info`, `warn`, `error`, `debug`). Logs are visible in Admin > Addons > Logs. From Shoehorn 0.8.0 a run may write 1,000 lines and 1 MiB, and an addon 50 lines a second with bursts of 500; a message is cut at 4,096 bytes, and a line keeps up to 20 fields of up to 1,024 bytes each. Your lines reach Shoehorn's own log at Info, with your level in `addon_level`. |
 | `ctx.config` | *(always available)* | Read-only access to text config values set by admins. `ctx.config.get('key')` |
 | `ctx.secrets` | `secrets:read` | Read-only access to encrypted secrets (AES-256-GCM). `ctx.secrets.get('key')`, `ctx.secrets.list()` |
-| `ctx.http` | `network` permission | Synchronous HTTP client. Requests and the redirects they follow are limited to the URLs and methods in `permissions.network`. Rate-limited. |
-| `ctx.entities` | `entities:read`, `entities:write` | Catalog entity CRUD. `list(filter)`, `get(id)`, `upsert(entity)`, `delete(id)` |
+| `ctx.http` | `network` permission | Synchronous HTTP client. Requests and the redirects they follow are limited to the URLs and methods in `permissions.network`. [Rate-limited](#large-syncs). |
+| `ctx.entities` | `entities:read`, `entities:write` | Catalog entity CRUD. `list(filter)`, `get(id)`, `upsert(entity)`, `upsertMany(entities)`, `delete(id)`. `upsertMany` needs Shoehorn 0.8.0. |
+| `ctx.state` | *(always available)* | What the addon remembers between runs: `get(key)`, `set(key, value)`, `delete(key)`. Up to 100 keys of up to 64 KB of JSON each, deleted when the addon is uninstalled. Not encrypted, so keep credentials in secrets. Needs Shoehorn 0.8.0. |
 | `ctx.addon` | *(always available)* | Addon metadata (read-only). `ctx.addon.id` |
 | `btoa()` | *(always available)* | Base64 encoding (Go-native polyfill, handles edge cases correctly) |
 
@@ -836,6 +838,45 @@ const hits = ctx.search?.search("entities", "payment", { filter: "type = 'servic
 // Notifications example
 ctx.notifications?.send("user-123", "SLA Breach", "Response time > 500ms", { level: "warning" });
 ```
+
+### Large syncs
+
+A scheduled sync gets 30 seconds. From Shoehorn 0.8.0, a call over the rate limit waits for its turn instead of failing:
+
+| Calls | Limit |
+|-------|-------|
+| `ctx.http.request` | 120 a minute, 12 at once |
+| `ctx.entities.*` | 1,200 a minute, 200 at once. `upsertMany` counts one for each entity it creates or changes, and one when nothing changed. |
+| `ctx.state.*` | 1,200 a minute, 200 at once |
+
+When a call's turn would come after the run's time limit, it throws an error that starts with `rate limit reached`. Catch it, or the run counts as a crash.
+
+If the source has more than one run can take, save how far you got and go on from there in the next run:
+
+```typescript
+export function sync(): SyncResult {
+  let page = ctx.state.get<number>("next-page") ?? 0;
+  let written = 0;
+  let refused = 0;
+  const stopAt = Date.now() + 20_000; // leave room for the last page
+
+  while (Date.now() < stopAt) {
+    const items = fetchPage(page); // your ctx.http.request call
+    const result = ctx.entities.upsertMany(items.map(toEntity)); // at most 100
+    for (const f of result.failed) ctx.log.warn("entity refused", { id: f.serviceId, reason: f.error });
+    written = written + result.created + result.updated;
+    refused = refused + result.failed.length;
+
+    page = items.length < 100 ? 0 : page + 1; // 0 starts over next time
+    ctx.state.set("next-page", page);
+    if (page === 0) break;
+  }
+
+  return { success: refused === 0, itemsSynced: written };
+}
+```
+
+An entity that can't be written doesn't stop the others in its batch, and one that hasn't changed isn't written again.
 
 ### QuickJS sandbox limitations
 
@@ -1152,6 +1193,7 @@ const {
     { serviceId: 'svc-1', name: 'Existing', type: 'service', createdAt: '', updatedAt: '' },
   ],
   cache: { 'cached-key': { data: 'from-cache' } },  // seed the cache
+  state: { 'next-page': 3 },                         // what ctx.state holds from earlier runs
   kv: { 'sync-cursor': '2026-01-01' },               // seed the KV store
 });
 
@@ -1189,6 +1231,7 @@ mockSearchResult(
 | `logs` | All `ctx.log.*()` calls |
 | `httpRequests` | All `ctx.http.request()` calls |
 | `entityOps` | All `ctx.entities.*()` calls |
+| `stateOps` | All `ctx.state.*()` calls |
 | `cacheOps` | All `ctx.cache.*()` calls |
 | `eventOps` | All `ctx.events.*()` calls |
 | `dbOps` | All `ctx.db.query()` calls |
@@ -1208,7 +1251,7 @@ mockSearchResult(
 #### Reset helpers
 
 - `reset()` — clears all capture arrays, keeps matchers and store data
-- `resetAll()` — clears everything: captures, matchers, entity/cache/kv stores
+- `resetAll()` — clears everything: captures, matchers, entity/state/cache/kv stores
 
 ---
 

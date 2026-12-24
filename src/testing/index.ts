@@ -6,10 +6,4 @@ export type {
   CapturedHttpRequest,
   CapturedEntityOp,
   CapturedStateOp,
-  CapturedCacheOp,
-  CapturedEventOp,
-  CapturedDbOp,
-  CapturedSearchOp,
-  CapturedKvOp,
-  CapturedNotificationOp,
 } from './mock-ctx.js';

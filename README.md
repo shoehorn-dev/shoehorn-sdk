@@ -19,7 +19,7 @@ npm install
 shoehorn addon dev                  # watch mode with auto-rebuild
 ```
 
-> **Tiers**: `--tier declarative` (config-only, no code), `--tier scripted` (default, runs your backend code), `--tier full` (advanced, custom runtime hooks).
+> **Tiers**: `--tier declarative` (config-only, no code), `--tier scripted` (default, runs your backend code).
 
 ### Option B: Copy a working example
 
@@ -125,7 +125,7 @@ Every addon needs a manifest that declares its metadata, permissions, and extens
 
 Key fields:
 - **`permissions.network`** - URL patterns the addon can call, each with optional `methods` (all five when left out). Every redirect has to match too. Patterns use `https://`, name a host rather than an IP address, and can put `*` only first in the host (`*.example.com`, not `*.com`) or last in the path (`/api/*`). See [Network Permissions](https://docs.shoehorn.dev/catalog/addon-manifests#network-permissions).
-- **`permissions.shoehorn`** - Platform API scopes (`entities:read`, `entities:write`, `secrets:read`, `cache:read`, `cache:write`, `events:publish`, `events:subscribe`, `db:read`, `search:read`, `kv:read`, `kv:write`, `notifications:send`)
+- **`permissions.shoehorn`** - Platform API scopes (`entities:read`, `entities:write`, `secrets:read`). Shoehorn 0.8.0 refuses a publish that asks for a scope it doesn't have
 - **`sync.schedule`** - Five-field cron expression in UTC, such as `0 6 * * 1-5`, with at least 5 minutes between two runs. See [sync](https://docs.shoehorn.dev/catalog/addon-manifests#sync)
 - **`sync.function`** - Exported function name the runtime calls. Shoehorn 0.8.0 refuses a publish whose code doesn't export it
 - **`config`** - Admin-configurable settings (shown in the addon settings UI)
@@ -615,7 +615,7 @@ All commands use the `shoehorn` CLI. Install it from the [CLI releases](https://
 | Command | Description |
 |---------|-------------|
 | `shoehorn addon init <name>` | Scaffold a new addon project (default `--tier scripted`) |
-| `shoehorn addon init <name> --tier <tier>` | Scaffold with a specific tier (`declarative`, `scripted`, `full`) |
+| `shoehorn addon init <name> --tier <tier>` | Scaffold with a specific tier (`declarative`, `scripted`) |
 | `shoehorn addon build` | Build addon (produces `dist/addon.js` + `dist/frontend.js`) |
 | `shoehorn addon dev` | Start dev mode with watch and auto-rebuild |
 | `shoehorn addon publish` | Publish addon from current directory |
@@ -764,12 +764,6 @@ curl http://localhost:8080/api/v1/admin/addons/my-addon/secrets \
                   │    ctx.log / ctx.config / ctx.http              │
                   │    ctx.entities / ctx.secrets / ctx.addon       │
                   │    ctx.state                                    │
-                  │    ctx.cache    (Valkey/Redis)                  │
-                  │    ctx.events   (Redpanda/Kafka)                │
-                  │    ctx.db       (PostgreSQL read-only)          │
-                  │    ctx.search   (Meilisearch)                   │
-                  │    ctx.kv       (PostgreSQL JSONB)              │
-                  │    ctx.notifications (platform push)            │
                   │                                                │
  dist/frontend.js>│  Browser (addon loader)                        │
                   │    Svelte 5 host app                           │
@@ -779,9 +773,6 @@ curl http://localhost:8080/api/v1/admin/addons/my-addon/secrets \
 Backend code runs in an isolated QuickJS VM per addon.
 Frontend code is dynamically imported as ESM by the host app.
 The two bundles communicate via REST endpoints under /api/v1/addons/{slug}/*.
-
-Adapters (cache, events, db, search, kv, notifications) are permission-gated:
-they are only injected into the VM when declared in the manifest's permissions.
 ```
 
 ---
@@ -800,45 +791,6 @@ they are only injected into the VM when declared in the manifest's permissions.
 | `ctx.state` | *(always available)* | What the addon remembers between runs: `get(key)`, `set(key, value)`, `delete(key)`. Up to 100 keys of up to 64 KB of JSON each, deleted when the addon is uninstalled. Not encrypted, so keep credentials in secrets. Needs Shoehorn 0.8.0. |
 | `ctx.addon` | *(always available)* | Addon metadata (read-only). `ctx.addon.id` |
 | `btoa()` | *(always available)* | Base64 encoding (Go-native polyfill, handles edge cases correctly) |
-
-### Adapters (optional, permission-gated)
-
-These adapters are available on `ctx` when the addon declares the corresponding permission scope in the manifest. They are `undefined` if the permission is not declared.
-
-| API | Description | Permission | Use case |
-|-----|-------------|------------|----------|
-| `ctx.cache` | Valkey/Redis cache (get/set/delete with TTL) | `cache:read`, `cache:write` | Caching API responses, deduplication |
-| `ctx.events` | Redpanda/Kafka event bus (publish/subscribe) | `events:publish`, `events:subscribe` | Emitting events, reacting to platform changes |
-| `ctx.db` | PostgreSQL queries (read-only, tenant-scoped) | `db:read` | Custom queries against platform data |
-| `ctx.search` | Meilisearch full-text search | `search:read` | Searching indexed platform data |
-| `ctx.kv` | Persistent key-value store (PostgreSQL JSONB) | `kv:read`, `kv:write` | Sync cursors, addon state, per-entity data |
-| `ctx.notifications` | Platform notification sender | `notifications:send` | Alerting users on SLA breaches, deployments |
-
-```typescript
-// Cache example
-const cached = ctx.cache?.get<MyData>("api-result");
-if (!cached) {
-  const resp = ctx.http.request<MyData>("GET", "https://api.example.com/data");
-  ctx.cache?.set("api-result", resp.body, 300); // 5 min TTL
-}
-
-// KV store example (persistent, no TTL)
-const cursor = ctx.kv?.get<string>("sync-cursor") ?? "0";
-// ... sync from cursor ...
-ctx.kv?.set("sync-cursor", newCursor);
-
-// Events example
-ctx.events?.publish("deployments", { service: "api", version: "1.2.3" });
-
-// DB example (read-only, parameterized queries)
-const result = ctx.db?.query("SELECT id, name FROM services WHERE owner = $1", ["team-a"]);
-
-// Search example
-const hits = ctx.search?.search("entities", "payment", { filter: "type = 'service'", limit: 20 });
-
-// Notifications example
-ctx.notifications?.send("user-123", "SLA Breach", "Response time > 500ms", { level: "warning" });
-```
 
 ### Large syncs
 
@@ -952,8 +904,6 @@ function handleSync(): SyncResult {
 
 #### Available Types
 
-**Core:**
-
 | Type | Description |
 |------|-------------|
 | `AddonContext` | The full `ctx` global shape |
@@ -967,31 +917,15 @@ function handleSync(): SyncResult {
 | `EntityLink` | Entity link shape |
 | `EntityListFilter` | Filter for listing entities |
 | `EntityListResult` | Result from entity list |
+| `EntityBatchResult` | What `upsertMany` did with a batch |
+| `EntityBatchFailure` | One entity `upsertMany` didn't write |
 | `AddonSecrets` | `ctx.secrets` read operations |
+| `AddonState` | `ctx.state` read, write and delete |
 | `AddonMetadata` | `ctx.addon` read-only metadata |
 | `RouteRequest` | Incoming route handler request |
 | `RouteResponse` | Route handler response |
 | `SyncResult` | Sync function result |
 | `EntityType` | Valid entity type union (`service`, `library`, `website`, `api`, `resource`, `team`, `component`, `system`) |
-
-**Adapters:**
-
-| Type | Description |
-|------|-------------|
-| `AddonCache` | `ctx.cache` — ephemeral cache (get/set/delete/has with TTL) |
-| `AddonEvents` | `ctx.events` — event bus (publish/subscribe) |
-| `AddonEvent` | Event payload shape (topic, key, payload, timestamp) |
-| `EventHandler` | Callback for `ctx.events.subscribe()` |
-| `AddonDb` | `ctx.db` — read-only SQL queries |
-| `DbQueryResult` | Query result (rows + rowCount) |
-| `AddonSearch` | `ctx.search` — full-text search |
-| `SearchResult` | Search result (hits + totalHits) |
-| `SearchHit` | Single search match (id, score, fields) |
-| `SearchOptions` | Search parameters (limit, offset, filter, sort) |
-| `AddonKv` | `ctx.kv` — persistent key-value store |
-| `AddonNotifications` | `ctx.notifications` — notification sender |
-| `NotificationLevel` | `'info' \| 'warning' \| 'error'` |
-| `NotificationOptions` | Notification options (level, url, entityId) |
 
 ### Frontend Helpers
 
@@ -1176,26 +1110,22 @@ does not escape children. Pass user-controlled child text through `esc()` first.
 
 Mock the `ctx` object for unit testing addon logic without the QuickJS sandbox.
 
-The mock always injects **all adapters** (cache, events, db, search, kv, notifications) regardless of permissions, so your tests can exercise them without manifest configuration.
+The mock has everything `ctx` has, whatever your manifest asks for. A call that works in a test can still be refused by Shoehorn when the manifest lacks the scope.
 
 ```typescript
 import { createMockCtx } from '@shoehorn-dev/addon-sdk/testing';
 
 const {
   ctx,
-  logs, httpRequests, entityOps,       // core captures
-  cacheOps, eventOps, dbOps,           // adapter captures
-  searchOps, kvOps, notificationOps,
-  mockHttpResponse, mockDbResult, mockSearchResult,
+  logs, httpRequests, entityOps, stateOps,
+  mockHttpResponse, mockHttpError,
 } = createMockCtx({
   config: { base_url: 'https://api.example.com' },
   secrets: { api_key: 'test-key' },
   entities: [
     { serviceId: 'svc-1', name: 'Existing', type: 'service', createdAt: '', updatedAt: '' },
   ],
-  cache: { 'cached-key': { data: 'from-cache' } },  // seed the cache
-  state: { 'next-page': 3 },                         // what ctx.state holds from earlier runs
-  kv: { 'sync-cursor': '2026-01-01' },               // seed the KV store
+  state: { 'next-page': 3 },  // what ctx.state holds from earlier runs
 });
 
 // Mock HTTP responses
@@ -1204,25 +1134,12 @@ mockHttpResponse(
   { status: 200, body: { items: [] }, headers: {} },
 );
 
-// Mock DB query results
-mockDbResult(
-  (sql) => sql.includes('services'),
-  { rows: [{ id: 'svc-1', name: 'API' }], rowCount: 1 },
-);
-
-// Mock search results
-mockSearchResult(
-  (index, query) => index === 'entities',
-  { hits: [{ id: 'svc-1', score: 1.0, fields: { name: 'API' } }], totalHits: 1, query: 'api' },
-);
-
 // Assign to globalThis to simulate the QuickJS runtime
 (globalThis as any).ctx = ctx;
 
 // Call your addon functions, then assert:
-// expect(cacheOps).toContainEqual({ op: 'get', key: 'cached-key' });
-// expect(kvOps).toContainEqual({ op: 'set', key: 'sync-cursor', value: '2026-03-22' });
-// expect(notificationOps).toHaveLength(1);
+// expect(httpRequests).toHaveLength(1);
+// expect(stateOps).toContainEqual({ op: 'set', key: 'next-page', value: 4 });
 ```
 
 #### Available capture arrays
@@ -1233,12 +1150,6 @@ mockSearchResult(
 | `httpRequests` | All `ctx.http.request()` calls |
 | `entityOps` | All `ctx.entities.*()` calls |
 | `stateOps` | All `ctx.state.*()` calls |
-| `cacheOps` | All `ctx.cache.*()` calls |
-| `eventOps` | All `ctx.events.*()` calls |
-| `dbOps` | All `ctx.db.query()` calls |
-| `searchOps` | All `ctx.search.search()` calls |
-| `kvOps` | All `ctx.kv.*()` calls |
-| `notificationOps` | All `ctx.notifications.*()` calls |
 
 #### Mock matchers
 
@@ -1246,13 +1157,11 @@ mockSearchResult(
 |--------|---------|
 | `mockHttpResponse(matcher, response)` | HTTP requests by method + URL |
 | `mockHttpError(matcher, error)` | HTTP requests (throws error) |
-| `mockDbResult(matcher, result)` | DB queries by SQL string |
-| `mockSearchResult(matcher, result)` | Search queries by index + query |
 
 #### Reset helpers
 
 - `reset()` — clears all capture arrays, keeps matchers and store data
-- `resetAll()` — clears everything: captures, matchers, entity/state/cache/kv stores
+- `resetAll()` — clears everything: captures, matchers, entity/state stores
 
 ---
 

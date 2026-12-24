@@ -107,57 +107,6 @@ describe('entity store reference isolation', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Cache/KV has vs get consistency
-// ---------------------------------------------------------------------------
-
-describe('cache has/get consistency with undefined', () => {
-  it('set(undefined) then get returns undefined (not null)', () => {
-    const { ctx } = createMockCtx();
-    ctx.cache!.set('k', undefined);
-    // After fix: has and get agree
-    expect(ctx.cache!.has('k')).toBe(true);
-    expect(ctx.cache!.get('k')).toBeUndefined();
-  });
-
-  it('falsy values round-trip correctly', () => {
-    const { ctx } = createMockCtx();
-    ctx.cache!.set('zero', 0);
-    ctx.cache!.set('empty', '');
-    ctx.cache!.set('false', false);
-
-    expect(ctx.cache!.get('zero')).toBe(0);
-    expect(ctx.cache!.get('empty')).toBe('');
-    expect(ctx.cache!.get('false')).toBe(false);
-  });
-
-  it('nonexistent key returns null', () => {
-    const { ctx } = createMockCtx();
-    expect(ctx.cache!.get('nope')).toBeNull();
-    expect(ctx.cache!.has('nope')).toBe(false);
-  });
-});
-
-describe('kv has/get consistency with undefined', () => {
-  it('set(undefined) then get returns undefined (not null)', () => {
-    const { ctx } = createMockCtx();
-    ctx.kv!.set('k', undefined);
-    expect(ctx.kv!.has('k')).toBe(true);
-    expect(ctx.kv!.get('k')).toBeUndefined();
-  });
-
-  it('falsy values round-trip correctly', () => {
-    const { ctx } = createMockCtx();
-    ctx.kv!.set('zero', 0);
-    ctx.kv!.set('empty', '');
-    ctx.kv!.set('false', false);
-
-    expect(ctx.kv!.get('zero')).toBe(0);
-    expect(ctx.kv!.get('empty')).toBe('');
-    expect(ctx.kv!.get('false')).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // Matcher shadowing — catch-all blocks specific matchers
 // ---------------------------------------------------------------------------
 

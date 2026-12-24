@@ -22,6 +22,11 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 - `@shoehorn-dev/addon-sdk/frontend` isn't supported in the SDK preview: Shoehorn 0.8.0 doesn't load addon widgets and tabs. The entry point stays, so existing projects still build.
 - `EntityType` now accepts k8s kinds (`deployment`, `statefulset`, `daemonset`, `cronjob`, `ingress`, `pod`) and any other platform-validated type string. Known types still autocomplete.
 
+### Removed
+
+- `ctx.cache`, `ctx.events`, `ctx.db`, `ctx.search`, `ctx.kv` and `ctx.notifications`, with their types, their mocks and the `adapters` option of `createMockCtx()`. Shoehorn never had them, so code that called them passed its tests and failed once published. Use `ctx.state` to keep values between runs. Take their scopes out of your manifest: Shoehorn 0.8.0 refuses a publish that asks for them.
+- The README no longer lists the `full` tier. It gave an addon nothing that `scripted` doesn't.
+
 ## [0.2.0-beta.0] - 2026-04-12
 
 ### Added

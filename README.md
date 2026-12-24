@@ -126,8 +126,8 @@ Every addon needs a manifest that declares its metadata, permissions, and extens
 Key fields:
 - **`permissions.network`** - URL patterns the addon can call, each with optional `methods` (all five when left out). Every redirect has to match too. Patterns use `https://`, name a host rather than an IP address, and can put `*` only first in the host (`*.example.com`, not `*.com`) or last in the path (`/api/*`). See [Network Permissions](https://docs.shoehorn.dev/catalog/addon-manifests#network-permissions).
 - **`permissions.shoehorn`** - Platform API scopes (`entities:read`, `entities:write`, `secrets:read`, `cache:read`, `cache:write`, `events:publish`, `events:subscribe`, `db:read`, `search:read`, `kv:read`, `kv:write`, `notifications:send`)
-- **`sync.schedule`** - Cron expression for background sync
-- **`sync.function`** - Exported function name the runtime calls
+- **`sync.schedule`** - Five-field cron expression in UTC, such as `0 6 * * 1-5`, with at least 5 minutes between two runs. See [sync](https://docs.shoehorn.dev/catalog/addon-manifests#sync)
+- **`sync.function`** - Exported function name the runtime calls. Shoehorn 0.8.0 refuses a publish whose code doesn't export it
 - **`config`** - Admin-configurable settings (shown in the addon settings UI)
 - **`frontend.widgets`** / **`frontend.entityTabs`** - UI extension points, not loaded in the SDK preview
 

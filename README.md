@@ -129,6 +129,7 @@ Key fields:
 - **`sync.schedule`** - Five-field cron expression in UTC, such as `0 6 * * 1-5`, with at least 5 minutes between two runs. See [sync](https://docs.shoehorn.dev/catalog/addon-manifests#sync)
 - **`sync.function`** - Exported function name the runtime calls. Shoehorn 0.8.0 refuses a publish whose code doesn't export it
 - **`config`** - Admin-configurable settings (shown in the addon settings UI)
+- **`limits`** - More memory, time or HTTP requests than the defaults, from Shoehorn 0.8.0: `{ "memoryMb": 128, "routeSeconds": 10, "httpPerMinute": 200 }`. Whoever runs Shoehorn sets the maximum. See [limits](https://docs.shoehorn.dev/catalog/addon-manifests#limits)
 - **`frontend.widgets`** / **`frontend.entityTabs`** - UI extension points, not loaded in the SDK preview
 
 ### 3. Create `package.json`
@@ -845,7 +846,7 @@ A scheduled sync gets 30 seconds. From Shoehorn 0.8.0, a call over the rate limi
 
 | Calls | Limit |
 |-------|-------|
-| `ctx.http.request` | 120 a minute, 12 at once |
+| `ctx.http.request` | 120 a minute, 12 at once. `limits.httpPerMinute` in the manifest asks for more. |
 | `ctx.entities.*` | 1,200 a minute, 200 at once. `upsertMany` counts one for each entity it creates or changes, and one when nothing changed. |
 | `ctx.state.*` | 1,200 a minute, 200 at once |
 
@@ -888,7 +889,7 @@ The backend runs in a QuickJS sandbox, not Node.js. Key differences:
 - **No Node.js APIs** - No `fs`, `path`, `crypto`, `Buffer`, etc.
 - **No `fetch()`** - Use `ctx.http.request(method, url, opts)` instead
 - **Timers only run while your handler does** - `setTimeout` works if you await it. Use the `sync.schedule` cron in manifest.json for periodic work
-- **Memory limit** - Each addon VM has a memory cap (configurable by platform admin)
+- **Memory limit** - A run gets 64 MB. Ask for more with `limits.memoryMb` in the manifest (from Shoehorn 0.8.0)
 
 ---
 

@@ -11,6 +11,7 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 - `ctx.entities.upsertMany()`, which writes up to 100 entities in one call and lists the ones it refused. Needs Shoehorn 0.8.0.
 - `ctx.state`, which keeps up to 100 small values between runs, such as how far a sync got. Needs Shoehorn 0.8.0.
 - `createMockCtx()` has both, with Shoehorn's limits, a `state` option and `stateOps`.
+- The README covers `limits` in the manifest, which asks for more memory, time or HTTP requests. Needs Shoehorn 0.8.0.
 
 ### Changed
 

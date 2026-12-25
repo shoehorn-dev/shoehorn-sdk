@@ -127,11 +127,6 @@ describe('createMockCtx', () => {
       expect(ctx.entities.get('svc-1')).toEqual({ entity: e });
     });
 
-    it('get() throws for missing entity', () => {
-      const { ctx } = createMockCtx();
-      expect(() => ctx.entities.get('nope')).toThrow('Entity not found: nope');
-    });
-
     it('list() returns all entities when no filter', () => {
       const entities = [makeEntity({ serviceId: 'a' }), makeEntity({ serviceId: 'b' })];
       const { ctx } = createMockCtx({ entities });
@@ -228,7 +223,7 @@ describe('createMockCtx', () => {
       });
       ctx.entities.upsert({ serviceId: 'svc-1', name: 'New', type: 'service' });
       expect(ctx.entities.list().total).toBe(1);
-      expect(ctx.entities.get('svc-1').entity.name).toBe('New');
+      expect(ctx.entities.get('svc-1').entity?.name).toBe('New');
     });
 
     it('delete() removes entity', () => {

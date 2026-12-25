@@ -12,9 +12,17 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 - `ctx.state`, which keeps up to 100 small values between runs, such as how far a sync got. Needs Shoehorn 0.8.0.
 - `createMockCtx()` has both, with Shoehorn's limits, a `state` option and `stateOps`.
 - The README covers `limits` in the manifest, which asks for more memory, time or HTTP requests. Needs Shoehorn 0.8.0.
+- Types for `atob()`, which needs Shoehorn 0.8.0, and for `console.log()` and the timers.
+- `sandboxGlobals` in the testing entry point: `btoa()` and `atob()` as Shoehorn runs them, for tests in Node.
+- `AddonEntityInput` and `WritableEntityType`.
 
 ### Changed
 
+- `ctx.entities.get()` is typed as `{ entity: AddonEntity | null }`, which is what Shoehorn 0.8.0 answers. TypeScript now asks you to check for `null`, and the mock returns it instead of throwing.
+- `ctx.entities.upsert()` can answer `unchanged`, in the types and in the mock.
+- `upsert()` and `upsertMany()` accept only the seven types Shoehorn lets an addon write. A literal such as `type: "deployment"` no longer compiles; it was already refused when it ran.
+- The mock lower-cases response header names and refuses the secret keys Shoehorn refuses.
+- The README lists what each call returns and which web APIs the sandbox doesn't have.
 - The README says how Shoehorn 0.8.0 paces HTTP, entity and state calls, and how to sync more than fits in one run.
 - The README covers `async` handlers, handlers that return nothing, and timers, as they work from Shoehorn 0.8.0.
 - `SyncResult` and the README say what makes a sync a failed one, and when Shoehorn 0.8.0 switches an addon off.

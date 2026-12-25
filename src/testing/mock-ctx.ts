@@ -24,6 +24,7 @@
 import type {
   AddonContext,
   AddonEntity,
+  AddonEntityInput,
   EntityBatchResult,
   EntityListFilter,
   HttpRequestOptions,
@@ -92,6 +93,20 @@ const MAX_ENTITY_BATCH = 100;
 const MAX_STATE_KEYS = 100;
 const MAX_STATE_KEY_LENGTH = 128;
 const MAX_STATE_VALUE_BYTES = 64 * 1024;
+const MAX_SECRET_KEY_LENGTH = 128;
+
+// Names are lower-cased. The spelling from before 0.8.0 (Retry-After) answers too, unlisted.
+function responseHeaders(headers: Record<string, string> = {}): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers)) out[name.toLowerCase()] = value;
+  for (const name of Object.keys(out)) {
+    const before = name.replace(/(^|-)[a-z]/g, c => c.toUpperCase());
+    if (before !== name) {
+      Object.defineProperty(out, before, { value: out[name], enumerable: false, writable: true, configurable: true });
+    }
+  }
+  return out;
+}
 
 /** A captured `ctx.state` operation. */
 export interface CapturedStateOp {
@@ -306,10 +321,8 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     };
   }
 
-  type EntityInput = Omit<AddonEntity, 'createdAt' | 'updatedAt'>;
-
-  function storeEntity(entity: EntityInput): { entity: AddonEntity; status: 'created' | 'updated' } {
-    const requiredFields: (keyof EntityInput)[] = ['serviceId', 'name', 'type'];
+  function storeEntity(entity: AddonEntityInput): { entity: AddonEntity; status: 'created' | 'updated' | 'unchanged' } {
+    const requiredFields: (keyof AddonEntityInput)[] = ['serviceId', 'name', 'type'];
     for (const field of requiredFields) {
       if (!entity[field]) {
         throw new Error(`Invalid entity for upsert: missing or empty required field "${String(field)}"`);
@@ -318,6 +331,9 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     const now = new Date().toISOString();
     const idx = entities.findIndex(e => e.serviceId === entity.serviceId);
     const isUpdate = idx >= 0;
+    if (isUpdate && comparable(entities[idx]) === comparable(entity)) {
+      return { entity: structuredClone(entities[idx]), status: 'unchanged' };
+    }
     const createdAt = isUpdate ? entities[idx].createdAt : now;
     const full: AddonEntity = { ...entity, createdAt, updatedAt: now } as AddonEntity;
     if (isUpdate) {
@@ -330,11 +346,19 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
 
   // The fields Shoehorn compares to tell an unchanged entity from a changed one. An empty value
   // and a missing one are the same to it.
-  function comparable(e: EntityInput): string {
+  function comparable(e: AddonEntity | AddonEntityInput): string {
     return JSON.stringify([
       e.name, e.type, e.tier || '', e.lifecycle || '', e.description || '', e.owner || '',
       e.tags ?? [], (e.links ?? []).map(l => [l.name, l.url, l.icon || '']),
     ]);
+  }
+
+  function checkSecretKey(key: string): void {
+    if (!key) throw new Error('secret key is required');
+    if (key.length > MAX_SECRET_KEY_LENGTH) {
+      throw new Error(`secret key exceeds maximum length of ${MAX_SECRET_KEY_LENGTH}`);
+    }
+    if (/[\u0000-\u001f\u007f/\\]|\.\./.test(key)) throw new Error('secret key contains invalid characters');
   }
 
   function checkStateKey(key: unknown): void {
@@ -382,7 +406,8 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         }
         for (const entry of httpMatchers) {
           if (entry.matcher(method, url)) {
-            return structuredClone(entry.response) as HttpResponse<T>;
+            const response = structuredClone(entry.response) as HttpResponse<T>;
+            return { ...response, headers: responseHeaders(response.headers) };
           }
         }
         return { status: 200, body: {} as T, headers: {} };
@@ -393,8 +418,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
       get: (id: string) => {
         entityOps.push({ op: 'get', args: id });
         const found = entities.find(e => e.serviceId === id);
-        if (!found) throw new Error(`Entity not found: ${id}`);
-        return { entity: structuredClone(found) };
+        return { entity: found ? structuredClone(found) : null };
       },
       list: (filter?: EntityListFilter) => {
         entityOps.push({ op: 'list', args: filter });
@@ -408,11 +432,11 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
         result = result.slice(offset, offset + limit);
         return { entities: structuredClone(result), total };
       },
-      upsert: (entity: Omit<AddonEntity, 'createdAt' | 'updatedAt'>) => {
+      upsert: (entity: AddonEntityInput) => {
         entityOps.push({ op: 'upsert', args: entity });
         return storeEntity(entity);
       },
-      upsertMany: (batch: EntityInput[]): EntityBatchResult => {
+      upsertMany: (batch: AddonEntityInput[]): EntityBatchResult => {
         entityOps.push({ op: 'upsertMany', args: batch });
         if (!Array.isArray(batch)) throw new Error('upsertMany takes an array of entities');
         if (batch.length > MAX_ENTITY_BATCH) {
@@ -426,12 +450,7 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
             if (serviceId && seen.has(serviceId)) {
               throw new Error('an earlier entity in this call has the same serviceId');
             }
-            const stored = entities.find(e => e.serviceId === serviceId);
-            if (stored && entity.name && entity.type && comparable(stored) === comparable(entity)) {
-              result.unchanged += 1;
-            } else {
-              result[storeEntity(entity ?? ({} as EntityInput)).status] += 1;
-            }
+            result[storeEntity(entity ?? ({} as AddonEntityInput)).status] += 1;
             seen.add(serviceId);
           } catch (e) {
             result.failed.push({ index, serviceId, error: (e as Error).message });
@@ -477,7 +496,10 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     },
 
     secrets: {
-      get: (key: string) => secrets[key] ?? '',
+      get: (key: string) => {
+        checkSecretKey(key);
+        return secrets[key] ?? '';
+      },
       list: () => Object.keys(secrets),
     },
 

@@ -698,7 +698,7 @@ The manifest only contains the **schema** - field names, labels, and whether the
 |-------|-----------|
 | **Storage** | Secrets encrypted with AES-256-GCM in `addon_secrets` table |
 | **Tenant isolation** | RLS policies + `app.current_tenant_id` session variable |
-| **Access control** | Addons can only read keys declared in their own manifest (`SecretAllowedKeys`) |
+| **Declared keys** | From Shoehorn 0.8.0, a publish that adds a secret field asks for `secret:<key>`. Reading a key the manifest doesn't declare still answers, with a warning in the addon's log |
 | **Cross-addon isolation** | Each addon only receives its own config/secrets (enforced by runtime) |
 | **Audit** | Secret access logged with addon_id + tenant_id + key (never the value) |
 | **Read-only** | Addons can only *read* secrets, never set or delete them |
@@ -785,12 +785,27 @@ The two bundles communicate via REST endpoints under /api/v1/addons/{slug}/*.
 |-----|------------|-------------|
 | `ctx.log` | *(always available)* | Structured logging (`info`, `warn`, `error`, `debug`). Logs are visible in Admin > Addons > Logs. From Shoehorn 0.8.0 a run may write 1,000 lines and 1 MiB, and an addon 50 lines a second with bursts of 500; a message is cut at 4,096 bytes, and a line keeps up to 20 fields of up to 1,024 bytes each. Your lines reach Shoehorn's own log at Info, with your level in `addon_level`. |
 | `ctx.config` | *(always available)* | Read-only access to text config values set by admins. `ctx.config.get('key')` |
-| `ctx.secrets` | `secrets:read` | Read-only access to encrypted secrets (AES-256-GCM). `ctx.secrets.get('key')`, `ctx.secrets.list()` |
+| `ctx.secrets` | `secrets:read` | Read-only access to encrypted secrets (AES-256-GCM). `ctx.secrets.get('key')`, `ctx.secrets.list()`. A secret that isn't set reads as `""`. |
 | `ctx.http` | `network` permission | Synchronous HTTP client. Requests and the redirects they follow are limited to the URLs and methods in `permissions.network`. [Rate-limited](#large-syncs). |
 | `ctx.entities` | `entities:read`, `entities:write` | Catalog entity CRUD. `list(filter)`, `get(id)`, `upsert(entity)`, `upsertMany(entities)`, `delete(id)`. `upsertMany` needs Shoehorn 0.8.0. |
 | `ctx.state` | *(always available)* | What the addon remembers between runs: `get(key)`, `set(key, value)`, `delete(key)`. Up to 100 keys of up to 64 KB of JSON each, deleted when the addon is uninstalled. Not encrypted, so keep credentials in secrets. Needs Shoehorn 0.8.0. |
-| `ctx.addon` | *(always available)* | Addon metadata (read-only). `ctx.addon.id` |
-| `btoa()` | *(always available)* | Base64 encoding (Go-native polyfill, handles edge cases correctly) |
+| `ctx.addon` | *(always available)* | The addon's `id`, `version` and `tier`, read-only. Version and tier are empty before Shoehorn 0.8.0. |
+| `btoa()`, `atob()` | *(always available)* | Base64 of a string's UTF-8 bytes, and back. `atob()` needs Shoehorn 0.8.0 and throws when the bytes aren't text. |
+| `console.log()` | *(always available)* | Writes to the addon's log at Info. The other `console` methods don't exist. |
+
+### What the calls return
+
+These are the answers from Shoehorn 0.8.0:
+
+| Call | Answer |
+|------|--------|
+| `ctx.entities.get(id)` | `{ entity }`, with `null` when there is no such entity |
+| `ctx.entities.list(filter)` | `{ entities, total }`, with an empty array when nothing matches |
+| `ctx.entities.upsert(entity)` | `{ entity, status }`, where the status is `created`, `updated` or `unchanged` |
+| `ctx.entities.delete(id)` | `{ status: "deleted" }`. Throws when there is no such entity |
+| `ctx.http.request(...)` | `{ status, headers, body }`, with lower-cased header names: `headers["retry-after"]` |
+
+Before 0.8.0, `upsert` and `delete` answered `"ok"`, a missing entity was `undefined`, and an empty list had no `entities`. An addon that also runs on an older Shoehorn should test with `if (!entity)` and `entities ?? []`. Header names came as `Retry-After`. That spelling still answers, but `Object.keys(headers)` lists only the lower-cased one.
 
 ### Large syncs
 
@@ -838,7 +853,8 @@ The backend runs in a QuickJS sandbox, not Node.js. Key differences:
 - **`ctx` calls are synchronous** - `ctx.http.request`, `ctx.entities.upsert` and the rest return their result directly. `async`/`await` works in your own code and in your handlers (from Shoehorn 0.8.0)
 - **No `process.env`** - Use `ctx.config.get()` and `ctx.secrets.get()` instead
 - **No `++`/`--` operators** - Use `count = count + 1` (QuickJS runtime quirk)
-- **No Node.js APIs** - No `fs`, `path`, `crypto`, `Buffer`, etc.
+- **No Node.js APIs** - No `fs`, `path`, `Buffer`, etc.
+- **Some web APIs are missing** - No `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `crypto` or `structuredClone`. Build query strings with `encodeURIComponent()`
 - **No `fetch()`** - Use `ctx.http.request(method, url, opts)` instead
 - **Timers only run while your handler does** - `setTimeout` works if you await it. Use the `sync.schedule` cron in manifest.json for periodic work
 - **Memory limit** - A run gets 64 MB. Ask for more with `limits.memoryMb` in the manifest (from Shoehorn 0.8.0)
@@ -914,6 +930,8 @@ function handleSync(): SyncResult {
 | `HttpResponse<T>` | HTTP response shape |
 | `AddonEntities` | `ctx.entities` CRUD operations |
 | `AddonEntity` | Entity data shape |
+| `AddonEntityInput` | An entity as `upsert` and `upsertMany` take it |
+| `WritableEntityType` | The entity types an addon can write |
 | `EntityLink` | Entity link shape |
 | `EntityListFilter` | Filter for listing entities |
 | `EntityListResult` | Result from entity list |
@@ -1113,7 +1131,7 @@ Mock the `ctx` object for unit testing addon logic without the QuickJS sandbox.
 The mock has everything `ctx` has, whatever your manifest asks for. A call that works in a test can still be refused by Shoehorn when the manifest lacks the scope.
 
 ```typescript
-import { createMockCtx } from '@shoehorn-dev/addon-sdk/testing';
+import { createMockCtx, sandboxGlobals } from '@shoehorn-dev/addon-sdk/testing';
 
 const {
   ctx,
@@ -1134,8 +1152,9 @@ mockHttpResponse(
   { status: 200, body: { items: [] }, headers: {} },
 );
 
-// Assign to globalThis to simulate the QuickJS runtime
-(globalThis as any).ctx = ctx;
+// Assign to globalThis to simulate the QuickJS runtime.
+// sandboxGlobals holds Shoehorn's btoa and atob: Node's encode Latin-1, not UTF-8.
+Object.assign(globalThis, { ctx }, sandboxGlobals);
 
 // Call your addon functions, then assert:
 // expect(httpRequests).toHaveLength(1);

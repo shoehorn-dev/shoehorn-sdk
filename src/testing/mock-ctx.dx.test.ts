@@ -168,20 +168,6 @@ describe('timeAgo deterministic output', () => {
 });
 
 // ---------------------------------------------------------------------------
-// btoa declared but atob missing from global types
-// ---------------------------------------------------------------------------
-
-describe('global type declarations', () => {
-  it('btoa is declared as a global', () => {
-    // The SDK declares `btoa` in the global scope for QuickJS compatibility
-    // but does NOT declare `atob`. If the runtime provides both,
-    // developers using atob will get a TypeScript error even though it works.
-    // This is a types-only issue — we verify btoa exists as declared.
-    expect(typeof btoa).toBe('function');
-  });
-});
-
-// ---------------------------------------------------------------------------
 // injectStyles in shadow DOM doesn't work
 // ---------------------------------------------------------------------------
 
@@ -366,12 +352,6 @@ describe('config.get empty string ambiguity', () => {
 // ---------------------------------------------------------------------------
 
 describe('error message quality', () => {
-  it('entity not found error includes the ID', () => {
-    const { ctx } = createMockCtx();
-    expect(() => ctx.entities.get('my-service-123'))
-      .toThrow('Entity not found: my-service-123');
-  });
-
   it('entity not found on delete includes the ID', () => {
     const { ctx } = createMockCtx();
     expect(() => ctx.entities.delete('gone-service'))

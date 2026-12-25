@@ -46,6 +46,12 @@ export type EntityType =
   | (string & {});
 
 /**
+ * The entity types an addon can write. Shoehorn refuses any other, `team` included: teams come
+ * from the identity provider or the admin pages.
+ */
+export type WritableEntityType = 'service' | 'library' | 'website' | 'api' | 'resource' | 'component' | 'system';
+
+/**
  * Entity representation exposed to addons (subset of the full `CatalogEntity`
  * on the Go side).
  *
@@ -65,10 +71,8 @@ export interface AddonEntity {
   /**
    * Classification of this entity.
    *
-   * Entities read from the catalog can hold any {@link EntityType} value.
-   * An addon writes `service`, `library`, `website`, `api`, `resource`,
-   * `component` or `system`; from Shoehorn 0.8.0 `team` is refused, as teams
-   * come from the identity provider or the admin pages.
+   * Entities read from the catalog can hold any {@link EntityType} value. An addon writes one of
+   * {@link WritableEntityType}.
    */
   type: EntityType;
   /** Optional service criticality: `"critical" | "high" | "medium" | "low"` (legacy metal aliases platinum/gold/silver/bronze still accepted). */
@@ -88,6 +92,12 @@ export interface AddonEntity {
   /** ISO-8601 last-updated timestamp (read-only, set by platform). */
   updatedAt: string;
 }
+
+/** An entity as an addon writes it: Shoehorn sets the timestamps. */
+export type AddonEntityInput = Omit<AddonEntity, 'type' | 'createdAt' | 'updatedAt'> & {
+  /** Classification of this entity. */
+  type: WritableEntityType;
+};
 
 /**
  * A link attached to an entity.
@@ -190,7 +200,10 @@ export interface HttpResponse<T = unknown> {
   status: number;
   /** Parsed response body. */
   body: T;
-  /** Response headers (keys are lower-cased by the Go host). */
+  /**
+   * Response headers by lower-cased name, as in `headers["retry-after"]`. Before Shoehorn 0.8.0
+   * the names came as `Retry-After`; that spelling still answers, but isn't listed.
+   */
   headers: Record<string, string>;
 }
 
@@ -310,16 +323,16 @@ export interface AddonEntities {
    * Retrieve a single entity by its service ID.
    *
    * @param id - The unique `serviceId` of the entity.
-   * @returns An object wrapping the matched {@link AddonEntity}.
-   * @throws Will throw if the entity does not exist.
+   * @returns The entity, or `null` when there is none with that id. Before Shoehorn 0.8.0 a
+   *          missing entity came back as `undefined`, so test it with `if (!entity)`.
    *
    * @example
    * ```ts
    * const { entity } = ctx.entities.get("payments-service");
-   * ctx.log.info("found entity", { name: entity.name, type: entity.type });
+   * if (entity) ctx.log.info("found entity", { name: entity.name, type: entity.type });
    * ```
    */
-  get(id: string): { entity: AddonEntity };
+  get(id: string): { entity: AddonEntity | null };
 
   /**
    * List entities with optional filters and pagination.
@@ -342,12 +355,13 @@ export interface AddonEntities {
    * and must not be provided.
    *
    * @param entity - Entity data without platform-managed timestamps.
-   * @returns The persisted entity and a status string (`"created"` or `"updated"`).
+   * @returns The stored entity and what became of it. `unchanged` means it already had these
+   *          values and nothing was written. Before Shoehorn 0.8.0 the status was always `"ok"`.
    *
    * @example
    * ```ts
    * const { entity, status } = ctx.entities.upsert({
-   *   serviceId: "payments-service",
+   *   serviceId: "my-addon:payments",
    *   name: "Payments Service",
    *   type: "service",
    *   owner: "platform-team",
@@ -355,7 +369,7 @@ export interface AddonEntities {
    * ctx.log.info(`entity ${status}`, { serviceId: entity.serviceId });
    * ```
    */
-  upsert(entity: Omit<AddonEntity, 'createdAt' | 'updatedAt'>): { entity: AddonEntity; status: 'created' | 'updated' };
+  upsert(entity: AddonEntityInput): { entity: AddonEntity; status: 'created' | 'updated' | 'unchanged' };
 
   /**
    * Create or update up to 100 entities in one call (Shoehorn 0.8.0 and later).
@@ -372,13 +386,13 @@ export interface AddonEntities {
    * for (const f of failed) ctx.log.warn("entity refused", { id: f.serviceId, reason: f.error });
    * ```
    */
-  upsertMany(entities: Omit<AddonEntity, 'createdAt' | 'updatedAt'>[]): EntityBatchResult;
+  upsertMany(entities: AddonEntityInput[]): EntityBatchResult;
 
   /**
    * Delete an entity by its service ID.
    *
    * @param id - The unique `serviceId` of the entity to delete.
-   * @returns An object with a status string (e.g. `"deleted"`).
+   * @returns The status `"deleted"`. Before Shoehorn 0.8.0 it was `"ok"`.
    * @throws Will throw if the entity does not exist.
    *
    * @example
@@ -400,8 +414,13 @@ export interface AddonSecrets {
   /**
    * Retrieve a secret value by key.
    *
-   * @param key - The secret key as configured in the platform.
-   * @returns The secret value, or an empty string (`""`) if not found.
+   * Declare the key in the manifest's `addon.config` with `"type": "secret"`. From Shoehorn 0.8.0,
+   * reading a key the manifest doesn't declare puts a warning in the addon's log.
+   *
+   * @param key - The secret key as declared in the manifest.
+   * @returns The secret value, or an empty string (`""`) if it isn't set.
+   * @throws Without the `secrets:read` scope, and for a key that is empty, is longer than 128
+   *         characters or holds a slash, `..` or a control character.
    *
    * @example
    * ```ts
@@ -435,9 +454,9 @@ export interface AddonSecrets {
 export interface AddonMetadata {
   /** Unique addon identifier (matches the manifest `id` field). */
   id: string;
-  /** Semver version of the addon as declared in the manifest. */
+  /** `metadata.version` from the manifest. Empty before Shoehorn 0.8.0. */
   version: string;
-  /** Platform tier the addon is running under (e.g. `"free"`, `"pro"`). */
+  /** `addon.tier` from the manifest, as in `"scripted"`. Empty before Shoehorn 0.8.0. */
   tier: string;
 }
 
@@ -549,7 +568,9 @@ export interface RouteRequest {
   method: string;
   /** Request path relative to the addon's route mount point. */
   path: string;
-  /** Parsed query-string parameters. */
+  /**
+   * Parsed query-string parameters, empty without any. Before Shoehorn 0.8.0 it was missing then.
+   */
   query: Record<string, string>;
   /**
    * Request headers, keys lower-cased. From Shoehorn 0.8.0 only `accept`,
@@ -631,22 +652,33 @@ declare global {
   const ctx: AddonContext;
 
   /**
-   * Base64-encode a string.
-   *
-   * Provided by the Shoehorn runtime polyfill (not part of standard QuickJS).
-   *
-   * @param s - The string to encode.
-   * @returns The Base64-encoded representation.
+   * Base64 of a string's UTF-8 bytes. A browser's `btoa` encodes Latin-1 and refuses other
+   * characters, so the two differ as soon as the text isn't ASCII.
    */
   function btoa(s: string): string;
 
   /**
-   * Base64-decode a string.
+   * The text in a Base64 string, the inverse of {@link btoa}. Needs Shoehorn 0.8.0.
    *
-   * Provided by the Shoehorn runtime polyfill (not part of standard QuickJS).
-   *
-   * @param s - The Base64-encoded string to decode.
-   * @returns The decoded string.
+   * @throws When `s` isn't Base64, or the bytes in it aren't UTF-8 text.
    */
   function atob(s: string): string;
+
+  /**
+   * Run `handler` after `ms` milliseconds. Timers run only while your handler does: await them, or
+   * they are dropped when it finishes.
+   */
+  function setTimeout(handler: (...args: any[]) => void, ms?: number, ...args: any[]): number;
+  /** Run `handler` every `ms` milliseconds while your handler runs. */
+  function setInterval(handler: (...args: any[]) => void, ms?: number, ...args: any[]): number;
+  /** Cancel a timer from {@link setTimeout}. */
+  function clearTimeout(id: number | undefined): void;
+  /** Cancel a timer from {@link setInterval}. */
+  function clearInterval(id: number | undefined): void;
+
+  interface Console {
+    /** Writes a line to the addon's log at `info`. The sandbox has no other console method. */
+    log(...data: any[]): void;
+  }
+  var console: Console;
 }

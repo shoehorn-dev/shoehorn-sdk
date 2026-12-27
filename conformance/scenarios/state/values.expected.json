@@ -1,0 +1,28 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "date": "1970-01-01T00:00:00.000Z",
+    "emptyObject": {},
+    "emptyText": "",
+    "fraction": 1.5,
+    "functionValue": "threw: VALIDATION: ctx.state: the value of \"v\" can't be stored as JSON",
+    "list": [
+      1,
+      "two",
+      null
+    ],
+    "no": false,
+    "noValue": "threw: VALIDATION: ctx.state: the value of \"v\" can't be stored as JSON",
+    "notANumber": null,
+    "nothing": null,
+    "text": "text",
+    "undefinedInside": {
+      "b": [
+        null
+      ]
+    },
+    "undefinedValue": "threw: VALIDATION: ctx.state: the value of \"v\" can't be stored as JSON",
+    "zero": 0
+  }
+}

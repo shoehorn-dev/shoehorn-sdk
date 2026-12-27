@@ -1,0 +1,10 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "get": "Payments API",
+    "remove": "threw: PERMISSION_DENIED: addon does not have entities:write permission",
+    "total": 3,
+    "upsert": "threw: PERMISSION_DENIED: addon does not have entities:write permission"
+  }
+}

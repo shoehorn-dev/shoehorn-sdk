@@ -1,0 +1,90 @@
+# Writing a Shoehorn addon
+
+For coding assistants, and for people, working on an addon that uses `@shoehorn-dev/addon-sdk`. The addon's own `AGENTS.md` has its commands. This file is how addons work and where they go wrong. It ships with the SDK, so it matches the version installed.
+
+## What an addon is
+
+A bundle of JavaScript that Shoehorn runs in a QuickJS sandbox, and a `manifest.json` that says what the bundle may do. Shoehorn calls functions the bundle puts on the global object:
+
+- `handleRoute(request)`: a request to `/api/v1/addons/<slug>/...`. Returns `{ status, body, headers? }`.
+- `handleWebhook(delivery)`: a `POST` to `/api/v1/webhooks/addons/<slug>`. `delivery` is a `WebhookRequest`: `event`, `headers` and `body`, the body as text and missing when the delivery had none. Returns a `WebhookResponse`, `{ status, body? }`, or nothing for a `204`. Shoehorn doesn't check a sender's signature, and signature headers don't reach the addon.
+- The sync function the manifest names in `addon.sync.function`, on the schedule in `addon.sync.schedule`. Returns a `SyncResult`.
+
+A handler can be `async`. Each call is a fresh run of the whole bundle: nothing in memory survives from one call to the next. What has to survive goes in `ctx.state`.
+
+The file's top-level code runs on every call, and once more when the addon is published or loaded, to find its handlers. That load has no `ctx`. Code that uses `ctx` at the top of the file is refused: use it inside the handlers. Keep the top of the file to definitions.
+
+## Where the facts are
+
+Read the declarations. They are what the installed version does.
+
+- `dist/backend/types.d.ts`: every `ctx` call, what it returns, what it throws.
+- `dist/backend/limits.d.ts`: every limit as `LIMITS.<name>`, with what happens when the addon reaches it.
+- `dist/backend/errors.d.ts`: the codes an error from `ctx` carries, and `isAddonError()`.
+- `dist/testing/index.d.ts`: `createMockCtx()` and what it gives a test.
+- `manifest.schema.json`: every field of the manifest. A field it doesn't have is refused when the addon is published.
+
+## The sandbox
+
+- It is not Node and not a browser. There is no `fetch`, `process`, `require`, `Buffer`, `URL`, `URLSearchParams`, `TextEncoder`, `crypto` or `structuredClone`, and no package that needs them works. Of `console`, only `console.log` exists.
+- `ctx` calls are synchronous. `const response = ctx.http.request('GET', url)` is the response, not a promise.
+- Time is the limit on computation. At the limit the code is stopped where it is, and `try` doesn't see it.
+- Recursion is shallow: a function that calls itself a few hundred times deep crashes the run, and `try` doesn't catch that either. Walk deep data with a loop.
+
+## The manifest decides what works
+
+- `ctx.http.request` reaches only the URLs and methods in `addon.permissions.network`, over HTTPS. A redirect has to be allowed too.
+- `ctx.entities` needs `entities:read` or `entities:write` in `addon.permissions.shoehorn`, and `ctx.secrets` needs `secrets:read`.
+- A setting an admin fills in is declared in `addon.config`. `ctx.config.get(key)` reads it as text. A credential is declared there with `"type": "secret"` and read with `ctx.secrets.get(key)`.
+- When code needs a new permission, change the manifest in the same change. Publishing a version that adds permissions asks the publisher to accept them.
+
+## Entities
+
+- An addon writes and deletes only its own entities. Their `serviceId` starts with the addon's slug and a colon: `my-addon:item-1`.
+- `upsertMany` writes up to `LIMITS.entityBatch` entities in one call. An entity it refuses comes back in `failed`, and the others are written.
+- `list` returns pages: `limit` and `offset`. They come in order of name, and of id where names are the same, so a walk over the pages meets each entity once.
+
+## Syncs
+
+- A sync has `LIMITS.syncSeconds`. When the source has more than fits, save how far the sync got in `ctx.state` and go on from there in the next run.
+- When the other system is down or refuses the credentials, return `{ success: false, message }`. That is a failed run the admin can read, and it never counts against the addon.
+- Don't let a sync throw for something that will happen again on the next run. `LIMITS.failedSyncsToSwitchOff` scheduled syncs in a row that throw, time out or crash switch the addon off. An error with the code `INTERNAL` is the exception: it is Shoehorn's failure, and it doesn't count.
+- A code says whose failure it is only together with the call that threw it. `PERMISSION_DENIED` from `ctx.http` is a host your manifest doesn't allow, which an admin can fix. From `ctx.state` it is a bug in your addon. Turn an error into a message where the call is made, not in one `catch` around the whole run.
+- A run that fails after it wrote something still returns `itemsSynced` and `errors` with `success: false`. The next run goes on after it, and the admin sees how far this one got.
+- A `ctx` call over its rate waits for its turn. It throws `RATE_LIMITED` only when that turn would come after the run's time limit: catch it, save progress, return.
+- A run can stop between any two `ctx.state` calls: the time limit, a reload, a restart. Keep what a pass needs so that half of it never reads as "nothing there". Before you delete what a finished pass kept, mark the pass done in one `set`.
+- An answer over `LIMITS.httpResponseBytes` throws `RESPONSE_TOO_LARGE`, and it throws again every time you ask for the same page. Catch that code and ask for fewer results. Don't shrink the page for `UPSTREAM`: that is a request that failed on the way, and the other system may be down.
+- Shoehorn can add error codes after your addon is built. Compare `e.code` with the codes you handle and rethrow the rest.
+- Give `ctx.http.request` a `timeout` shorter than the time the run has left. A request that outlasts the run ends it as timed out, and that counts toward switching the addon off.
+
+## Errors
+
+Every error a `ctx` call throws has a `code`. Compare the code, never the message:
+
+```ts
+import { ErrorCode, isAddonError } from '@shoehorn-dev/addon-sdk/backend';
+
+try {
+  ctx.http.request('GET', url);
+} catch (e) {
+  if (isAddonError(e) && e.code === ErrorCode.UPSTREAM) {
+    return { success: false, message: "The API didn't answer" };
+  }
+  throw e;
+}
+```
+
+A status the other side answers with, such as 404 or 500, is not an error: `request` returns it. Check `response.status`.
+
+## Tests
+
+`createMockCtx({ manifest })` from `@shoehorn-dev/addon-sdk/testing` gives a `ctx` that applies the project's own manifest and answers as Shoehorn does. Assign it to `globalThis.ctx`, call the handler, and assert on what it returned and on `logs`, `httpRequests`, `entityOps` and `stateOps`. `mockHttpResponse()` says what a request gets. A request nothing answers throws, so a test can't pass on a made-up response.
+
+The mock holds a test to the sizes and counts in `LIMITS`. It doesn't reproduce time, memory, or a call that waits for its turn.
+
+## Never
+
+- A credential in code, in the manifest, in a test or in a log line. Secrets are set in Shoehorn, by an admin or with `shoehorn addon secret set`.
+- `eval`, `new Function`, `require(`, dynamic `import(`, `process.`, `__proto__` or `Object.setPrototypeOf` in the bundle. Publishing refuses a bundle that contains them, wherever they are, and that includes a dependency.
+- A route that changes something on `GET`. Whoever may call the addon may call every route.
+- Editing `dist/`. It is built from `src/`.

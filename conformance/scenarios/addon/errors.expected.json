@@ -1,0 +1,35 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "fromACheckInTheSandbox": {
+      "code": "VALIDATION",
+      "hasCode": true,
+      "isError": true,
+      "keys": [
+        "code",
+        "message"
+      ],
+      "message": "ctx.http.request: options.body has to be a string, got object. Use JSON.stringify() to send JSON",
+      "name": "Error"
+    },
+    "fromTheHost": {
+      "code": "VALIDATION",
+      "hasCode": true,
+      "isError": true,
+      "keys": [
+        "code",
+        "message"
+      ],
+      "message": "unsupported HTTP method: TRACE",
+      "name": "Error"
+    },
+    "theAddonsOwn": {
+      "hasCode": false,
+      "isError": true,
+      "keys": [],
+      "message": "mine",
+      "name": "Error"
+    }
+  }
+}

@@ -83,8 +83,8 @@ export function extractPlainProps(
  *
  * @param factory - A {@link ComponentFactory} that creates a component instance
  *   given `{ target, props }`. Must return an object with a `destroy()` method.
- * @param propKeys - Keys to extract from the Svelte props proxy.
- *   Defaults to {@link DEFAULT_PROP_KEYS}.
+ * @param propKeys - Keys to extract from the Svelte props proxy. Without them,
+ *   every enumerable key that isn't Svelte-internal is taken, custom props included.
  * @returns A function compatible with Svelte 5's dynamic component protocol,
  *   tagged with `$$typeof = Symbol.for('svelte.component')`.
  *

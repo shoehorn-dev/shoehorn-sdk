@@ -8,38 +8,30 @@ SDK for building Shoehorn addons. Provides TypeScript types, UI styling, compone
 
 ## Getting Started
 
-There are two ways to start building an addon:
-
-### Option A: Scaffold with the CLI
+Start a new addon with the Shoehorn CLI:
 
 ```bash
-shoehorn addon init my-addon        # defaults to --tier scripted
+shoehorn addon init my-addon        # --tier declarative makes an addon without code
 cd my-addon
 npm install
-shoehorn addon dev                  # watch mode with auto-rebuild
+npm test                            # the test the project comes with
+shoehorn addon dev                  # rebuilds on every change, until Ctrl+C
+shoehorn addon publish              # sends it to your Shoehorn
 ```
 
-> **Tiers**: `--tier declarative` (config-only, no code), `--tier scripted` (default, runs your backend code).
+The project works as it is: a manifest, code with one route and a sync, a test on the SDK's mock, and the build setup. Its type check leaves out the DOM and Node, so `fetch` or `process` in addon code is an error before it is a failed run. `AGENTS.md` gives a coding assistant the same ground and points it at [`ADDON_GUIDE.md`](./ADDON_GUIDE.md), which ships in this package.
 
-### Option B: Copy a working example
+After publishing, give the addon its settings and secrets: see [Set up an addon without the UI](#set-up-an-addon-without-the-ui).
 
-The [`examples/jira-sync`](./examples/jira-sync) directory is a complete, production-ready addon you can use as a starting point. It demonstrates backend sync, config/secrets, route handling, and a dashboard widget.
+### A complete example
 
-```bash
-cp -r node_modules/@shoehorn-dev/addon-sdk/examples/jira-sync my-addon
-cd my-addon
-# Update slug, name, and description in manifest.json
-npm install
-npm run build
-shoehorn addon publish      # publish to your Shoehorn instance
-# Then configure secrets via Admin > Addons > my-addon > Configure
-```
+[`examples/jira-sync`](./examples/jira-sync) is a whole addon to read next to your own: a sync, config and secrets, and routes.
 
 ---
 
 ### Walkthrough: building an addon step by step
 
-The rest of this guide walks through each file in detail. The project structure looks like this:
+The rest of this guide walks through each file. `shoehorn addon init` writes the backend ones for you. The project structure looks like this:
 
 ```
 my-addon/
@@ -50,14 +42,14 @@ my-addon/
   .gitignore
   src/
     index.ts          # Backend entry (runs in QuickJS sandbox)
-    frontend.ts       # Frontend entry (runs in browser)
-    widget.ts         # Dashboard widget component
     index.test.ts     # Unit tests
 ```
 
-> **No `.env` files needed.** Config values and secrets are entered through the Shoehorn admin UI after installing the addon, not baked into the build. See [Secrets & Configuration](#secrets--configuration) for details.
+> **No `.env` files needed.** Config values and secrets are set in Shoehorn once the addon is published, in the admin UI or with the CLI. They aren't part of the build. See [Secrets & Configuration](#secrets--configuration).
 
-Create a `.gitignore` to keep build output out of version control:
+### 1. The project's files
+
+`.gitignore` keeps build output out of version control:
 
 ```gitignore
 node_modules/
@@ -71,6 +63,7 @@ Every addon needs a manifest that declares its metadata, permissions, and extens
 
 ```json
 {
+  "$schema": "./node_modules/@shoehorn-dev/addon-sdk/manifest.schema.json",
   "schemaVersion": 1,
   "kind": "addon",
   "metadata": {
@@ -80,7 +73,8 @@ Every addon needs a manifest that declares its metadata, permissions, and extens
     "description": "Example addon that syncs data from an external API.",
     "author": { "name": "Your Name" },
     "category": "integrations",
-    "tier": "free"
+    "tier": "free",
+    "minShoehornVersion": "0.8.0"
   },
   "addon": {
     "tier": "scripted",
@@ -124,6 +118,8 @@ Every addon needs a manifest that declares its metadata, permissions, and extens
 ```
 
 Key fields:
+- **`$schema`** - Where your editor finds the manifest's schema, which ships with the SDK. With it the editor completes field names and marks a wrong one as you type. Shoehorn doesn't store it
+- **`metadata.minShoehornVersion`** - The oldest Shoehorn the addon runs on. An older one refuses to publish, install or load it. See [Compatibility](#compatibility)
 - **`permissions.network`** - URL patterns the addon can call, each with optional `methods` (all five when left out). Every redirect has to match too. Patterns use `https://`, name a host rather than an IP address, and can put `*` only first in the host (`*.example.com`, not `*.com`) or last in the path (`/api/*`). See [Network Permissions](https://docs.shoehorn.dev/catalog/addon-manifests#network-permissions).
 - **`permissions.shoehorn`** - Platform API scopes (`entities:read`, `entities:write`, `secrets:read`). Shoehorn 0.8.0 refuses a publish that asks for a scope it doesn't have
 - **`sync.schedule`** - Five-field cron expression in UTC, such as `0 6 * * 1-5`, with at least 5 minutes between two runs. See [sync](https://docs.shoehorn.dev/catalog/addon-manifests#sync)
@@ -131,6 +127,14 @@ Key fields:
 - **`config`** - Admin-configurable settings (shown in the addon settings UI)
 - **`limits`** - More memory, time or HTTP requests than the defaults, from Shoehorn 0.8.0: `{ "memoryMb": 128, "routeSeconds": 10, "httpPerMinute": 200 }`. Whoever runs Shoehorn sets the maximum. See [limits](https://docs.shoehorn.dev/catalog/addon-manifests#limits)
 - **`frontend.widgets`** / **`frontend.entityTabs`** - UI extension points, not loaded in the SDK preview
+
+From Shoehorn 0.8.0 a publish refuses a manifest with a field Shoehorn doesn't know, and names every one with its path:
+
+```
+addon.permisions isn't a manifest field. Did you mean addon.permissions?
+```
+
+Fields that used to be accepted and did nothing are refused too, each with its reason: `addon.routes`, `addon.webhook`, `addon.maxBundleSize`, the runtime `wasm`, and `default`, `options` and the type `select` on a config field. A config field is `text` or `secret`. `shoehorn addon validate` runs the same checks without publishing.
 
 ### 3. Create `package.json`
 
@@ -147,13 +151,15 @@ Key fields:
     "test": "vitest run"
   },
   "devDependencies": {
-    "@shoehorn-dev/addon-sdk": "^0.1.0",
-    "esbuild": "^0.21.0",
-    "typescript": "^5.7.0",
-    "vitest": "^3.0.0"
+    "@shoehorn-dev/addon-sdk": "^0.8.0",
+    "esbuild": "^0.28.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.0"
   }
 }
 ```
+
+The SDK's version follows Shoehorn's: `^0.8.0` is the SDK for Shoehorn 0.8.
 
 ### 4. Create `tsconfig.json`
 
@@ -163,29 +169,32 @@ Key fields:
     "target": "ES2020",
     "module": "ES2020",
     "moduleResolution": "bundler",
+    "lib": ["ES2020"],
+    "types": [],
     "strict": true,
-    "outDir": "dist",
-    "rootDir": "src",
-    "declaration": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "verbatimModuleSyntax": true
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true
   },
   "include": ["src"]
 }
 ```
 
+`lib` without the DOM and an empty `types` keep browser and Node APIs out of the type check, because the sandbox has neither. A project that also has a frontend entry needs the DOM for that file, in a second `tsconfig`. `examples/jira-sync` has both: `tsconfig.json` for the backend and its tests, `tsconfig.frontend.json` for the rest, and `npm run typecheck` runs the two.
+
 ### 5. Create `esbuild.config.mjs`
 
-Two bundles: backend (IIFE for QuickJS) and frontend (ESM for browser).
+The backend bundle, as `shoehorn addon init` writes it:
 
 ```javascript
-import { build } from 'esbuild';
+import { build, context } from 'esbuild';
 
-const isWatch = process.argv.includes('--watch');
+const watch = process.argv.includes('--watch');
 
-// Backend bundle: runs in QuickJS sandbox
-await build({
+// Shoehorn runs the bundle as one script in a QuickJS sandbox and calls the functions it finds on
+// the global object. The iife format and the footer put what src/index.ts exports there.
+const options = {
   entryPoints: ['src/index.ts'],
   bundle: true,
   outfile: 'dist/addon.js',
@@ -194,24 +203,22 @@ await build({
   footer: { js: 'if(typeof __addon__!=="undefined"){for(var k in __addon__)globalThis[k]=__addon__[k];}' },
   target: 'es2020',
   platform: 'neutral',
-  minify: !isWatch,
-  sourcemap: isWatch,
-});
-console.log('Build complete: dist/addon.js');
+  minify: !watch,
+  logLevel: 'info',
+};
 
-// Frontend bundle: loaded by Shoehorn addon loader in the browser
-await build({
-  entryPoints: ['src/frontend.ts'],
-  bundle: true,
-  outfile: 'dist/frontend.js',
-  format: 'esm',
-  target: 'es2020',
-  platform: 'browser',
-  minify: !isWatch,
-  sourcemap: isWatch,
-});
-console.log('Build complete: dist/frontend.js');
+if (watch) {
+  // Rebuilds dist/addon.js on every change, until you stop it with Ctrl+C. A build that fails
+  // removes the bundle, so you can't publish the one from before the mistake.
+  // Not named ctx: in an addon's own code that is Shoehorn's API.
+  const watcher = await context(options);
+  await watcher.watch();
+} else {
+  await build(options);
+}
 ```
+
+`build()` under `--watch` would build once and let the script end. Watching is `context()` and `watch()`.
 
 ### 6. Write the backend (`src/index.ts`)
 
@@ -304,7 +311,9 @@ function handleListItems(): RouteResponse {
 
 Key rules:
 - **`ctx.config.get()` for text fields, `ctx.secrets.get()` for secrets** - Config fields with `type: "secret"` in the manifest are stored encrypted and must be read via `ctx.secrets.get()`. Using `ctx.config.get()` for a secret key will return an empty string. Your manifest must include `"secrets:read"` in `permissions.shoehorn`.
-- **No `++`/`--`** - QuickJS runtime has quirks; use `synced = synced + 1`
+- **Every call starts over** - Shoehorn runs the whole bundle again for each route request, webhook delivery and sync. A variable at the top of the file is new every time: what has to last goes in `ctx.state`
+- **No `ctx` at the top of the file** - Top-level code also runs when the addon is published or loaded, to find its handlers, and there is no `ctx` then. A bundle that uses `ctx` there is refused with an error that names the line. Use it inside your handlers
+- **Strict mode** - The bundle runs as one script in strict mode, not as a module
 - **`export` your functions** - The runtime looks for `sync` and `handleRoute` on the global scope. It checks for `handleRoute` and `handleWebhook` when it loads your addon, by running the bundle's top-level code without `ctx`. A call to one your bundle doesn't define gets a `404` and nothing runs
 - **`ctx` is global** - No need to import it; the SDK provides ambient types
 - **HTTP is synchronous** - `ctx.http.request()` blocks and returns the response, so there's nothing to await
@@ -312,14 +321,15 @@ Key rules:
 - **Report a failed sync, don't throw** - Return `{ success: false, message }` when the other system is down or refuses you. From Shoehorn 0.8.0 the run is kept as failed with your message, and the next one still runs. Five scheduled syncs in a row that throw or run out of time switch the addon off
 - **A handler can return nothing** - A route or webhook that returns `undefined` or `null` answers `204`. Anything else has to survive `JSON.stringify`: dates become strings, and a `BigInt` or a circular object fails the run
 - **The run ends with your answer** - Promises you didn't await still finish. Timers that are still waiting are dropped, with a line in the addon's log
-- **Routes run with your addon's credentials** - `handleRoute` can't tell who called, and whoever calls a route sees what your addon's tokens can see. From Shoehorn 0.8.0 calling a route takes the `marketplace:user` role, a role that manages addons, or a key with `marketplace:call` or `marketplace:write`. The same permission covers every method, so keep `GET` routes free of side effects
+- **Routes run with your addon's credentials** - `handleRoute` can't tell who called, and whoever calls a route sees what your addon's tokens can see. From Shoehorn 0.8.0 calling a route takes the `marketplace:user` role, a role that manages addons, or a key with `marketplace:call` or `marketplace:write`. Routes take `GET`, `POST`, `PUT` and `DELETE`, all under that one permission; no other method reaches your code. Keep `GET` routes free of side effects. `GET /status`, `/logs` and `/frontend.js` are Shoehorn's own and never reach `handleRoute`
 - **Entity ids start with your slug** - From Shoehorn 0.8.0 an entity your addon writes has an id that starts with the addon's slug and a colon (`my-addon:item-1`), in lowercase letters, digits, hyphens and colons, at most 200 characters. Ids can't be ones the crawler or the Kubernetes agent use, and addons can't write `team` entities: teams come from the identity provider or the admin pages
 - **Route headers are a short list** - From Shoehorn 0.8.0 your answer keeps only the `Retry-After`, `Content-Language` and `X-Addon-*` headers you set (up to 20), and is never cached. `req.headers` holds only `accept`, `accept-language`, `content-type`, `user-agent`, `x-request-id` and `x-addon-*` (and `x-webhook-event` in `handleWebhook`)
+- **A webhook is one more handler** - Define `handleWebhook` and a sender can deliver to it. See [Webhooks](#webhooks)
 - **Errors from Shoehorn are short** - When a `ctx.*` call fails on Shoehorn's side, such as a database error, it throws a short message like `get entity failed`; the cause goes to the API log, not to your code
 
 ### 7. Write the frontend (`src/frontend.ts` + `src/widget.ts`)
 
-Skip this step for the SDK preview: Shoehorn 0.8.0 doesn't load addon UI.
+Skip this step for the SDK preview: Shoehorn 0.8.0 doesn't load addon UI, and `shoehorn addon init` doesn't write these two files.
 
 The frontend is an ESM module loaded by Shoehorn's addon loader. Components are vanilla JS (not Svelte) to avoid runtime conflicts. The SDK provides `wrapVanillaComponent` to make them Svelte 5 compatible.
 
@@ -414,95 +424,84 @@ export const widgets = [
 
 ### 8. Write tests (`src/index.test.ts`)
 
-Use `createMockCtx` to test your backend logic without the QuickJS sandbox:
+Use `createMockCtx` to test your backend logic without the QuickJS sandbox. Pass it your manifest, and it refuses what Shoehorn would refuse: a URL the manifest doesn't list, a call without its scope, an entity id that doesn't start with your slug.
+
+These test the `sync` and `handleRoute` of step 6. `shoehorn addon init` writes the same kind of file for the code it starts you with:
 
 ```typescript
-import { describe, it, expect } from 'vitest';
-import { createMockCtx } from '@shoehorn-dev/addon-sdk/testing';
+import { describe, expect, it } from 'vitest';
+import type { AddonContext } from '@shoehorn-dev/addon-sdk/backend';
+import { createMockCtx, type MockCtxResult } from '@shoehorn-dev/addon-sdk/testing';
+import manifest from '../manifest.json';
+import { handleRoute, sync } from './index.js';
 
-// Import your functions directly (they reference the global `ctx`,
-// so assign the mock to globalThis before calling them)
-// For testing, we'll pass ctx explicitly or assign to globalThis.
+// Your code reads the global `ctx`, as it does in Shoehorn. Each test starts with a new one.
+function useMock(config: Record<string, string>): MockCtxResult {
+  const mock = createMockCtx({ manifest, config, secrets: { api_token: 'test-token' } });
+  (globalThis as { ctx?: AddonContext }).ctx = mock.ctx;
+  return mock;
+}
 
 describe('sync', () => {
-  it('should sync items from API to entities', () => {
-    const { ctx, logs, httpRequests, entityOps, mockHttpResponse } = createMockCtx({
-      config: { api_base_url: 'https://api.example.com' },
-      secrets: { api_token: 'test-token' },
-    });
-
-    mockHttpResponse(
-      (method, url) => method === 'GET' && url.includes('/items'),
-      {
-        status: 200,
-        body: { items: [
+  it('writes an entity for each item', () => {
+    const { mockHttpResponse, httpRequests, entityOps } = useMock({ api_base_url: 'https://api.example.com' });
+    mockHttpResponse((method, url) => method === 'GET' && url === 'https://api.example.com/items', {
+      status: 200,
+      headers: {},
+      body: {
+        items: [
           { id: '1', name: 'Service A', status: 'healthy' },
           { id: '2', name: 'Service B', status: 'degraded' },
-        ]},
-        headers: {},
+        ],
       },
-    );
-
-    // Assign mock ctx to global scope (mirrors the QuickJS runtime)
-    (globalThis as any).ctx = ctx;
-
-    // Now call your sync function
-    // const result = sync();
-    // expect(result.success).toBe(true);
-    // expect(result.itemsSynced).toBe(2);
-
-    // Verify HTTP was called correctly
-    // expect(httpRequests).toHaveLength(1);
-    // expect(httpRequests[0].url).toBe('https://api.example.com/items');
-    // expect(httpRequests[0].options?.headers?.Authorization).toBe('Bearer test-token');
-
-    // Verify entities were upserted
-    // expect(entityOps).toHaveLength(2);
-    // expect(entityOps[0]).toEqual({ op: 'upsert', args: expect.objectContaining({ serviceId: 'my-addon:1' }) });
-
-    // Verify logging
-    // expect(logs[0]).toEqual({ level: 'info', message: expect.stringContaining('Starting sync') });
-  });
-
-  it('should handle missing config gracefully', () => {
-    const { ctx, logs } = createMockCtx({
-      config: {},  // No api_base_url
     });
 
-    (globalThis as any).ctx = ctx;
+    expect(sync()).toEqual({ success: true, itemsSynced: 2 });
 
-    // const result = sync();
-    // expect(result.success).toBe(false);
-    // expect(result.message).toContain('not configured');
-    // expect(logs.some(l => l.level === 'error')).toBe(true);
+    expect(httpRequests).toHaveLength(1);
+    expect(httpRequests[0].sent.headers.authorization).toBe('Bearer test-token');
+    expect(entityOps).toHaveLength(2);
+    expect(entityOps[0]).toEqual({ op: 'upsert', args: expect.objectContaining({ serviceId: 'my-addon:1' }) });
   });
 
-  it('should handle API errors', () => {
-    const { ctx, mockHttpResponse } = createMockCtx({
-      config: { api_base_url: 'https://api.example.com' },
-      secrets: { api_token: 'test-token' },
-    });
+  it('reports a missing setting, and sends nothing', () => {
+    const { logs, httpRequests } = useMock({});
 
-    mockHttpResponse(
-      () => true,
-      { status: 500, body: { error: 'Internal Server Error' }, headers: {} },
-    );
+    expect(sync()).toEqual({ success: false, message: 'api_base_url not configured' });
+    expect(logs.some((line) => line.level === 'error')).toBe(true);
+    expect(httpRequests).toHaveLength(0);
+  });
 
-    (globalThis as any).ctx = ctx;
+  it('reports an API that fails', () => {
+    const { mockHttpResponse, entityOps } = useMock({ api_base_url: 'https://api.example.com' });
+    mockHttpResponse(() => true, { status: 500, headers: {}, body: { error: 'Internal Server Error' } });
 
-    // const result = sync();
-    // expect(result.success).toBe(false);
-    // expect(result.message).toContain('500');
+    expect(sync()).toEqual({ success: false, message: 'HTTP 500' });
+    expect(entityOps).toHaveLength(0);
+  });
+});
+
+describe('handleRoute', () => {
+  it('answers /ping', () => {
+    useMock({});
+
+    expect(handleRoute({ method: 'GET', path: '/ping', query: {}, headers: {} })).toEqual({ status: 200, body: { message: 'pong' } });
+  });
+
+  it("answers 404 for a path it doesn't serve", () => {
+    useMock({});
+
+    expect(handleRoute({ method: 'GET', path: '/nothing-here', query: {}, headers: {} }).status).toBe(404);
   });
 });
 ```
 
-> The test bodies are commented out because they depend on your actual `sync()` function. Uncomment them once you wire up the imports.
+The manifest is imported, not read with `node:fs`: the project's type check leaves Node out, test files included.
 
 ### 9. Build, develop, and publish
 
 ```bash
-# Build once (produces dist/addon.js + dist/frontend.js)
+# Build once (produces dist/addon.js)
 shoehorn addon build
 
 # Or start dev mode (watches for changes and rebuilds automatically)
@@ -522,85 +521,120 @@ shoehorn addon publish
 shoehorn addon publish --dir ./addons/my-addon
 ```
 
-The CLI uploads `manifest.json` and `dist/addon.js` to the platform. From Shoehorn 0.8.0 they go up in one request, and your installation loads the new version straight away. `dist/frontend.js` stays behind, because the SDK preview doesn't load addon UI. Older Shoehorn versions still get it.
+The CLI uploads `manifest.json` and `dist/addon.js` to the platform. From Shoehorn 0.8.0 they go up in one request. A first publish installs the addon, and a later one loads the new version into your installation straight away: there is no restart step. That holds with one API replica, which is what addons need: see [Run one API replica with addons](https://docs.shoehorn.dev/features/marketplace#run-one-api-replica-with-addons). A `dist/frontend.js` stays behind, because the SDK preview doesn't load addon UI. Older Shoehorn versions still get it.
 
 When a new version asks for permissions the published one doesn't have, in `permissions.shoehorn` or `permissions.network`, the CLI lists them and asks before it publishes. In CI there's nobody to ask, so name them up front: `shoehorn addon publish --accept-permissions 'entities:write,https://api.example.com/*'`.
 
-**Required API key scopes**: Create a key at **Admin > Security > API Keys** with the **Addon Publisher** preset, which includes:
-- `marketplace:admin` - publish manifests, upload bundles
-- `admin:write` - configure addon secrets (API tokens, credentials)
+**The key**: create one at **Admin > Governance > API Keys** with the **Addon Publisher** preset. It has two scopes:
+- `marketplace:admin` publishes. It also covers what `marketplace:write` allows: installing, settings, secrets and running a sync
+- `admin:write` is there for Shoehorn before 0.8.0, which needs it to set secrets
 
-From Shoehorn 0.8.0, `marketplace:write` installs and configures addons but doesn't publish them. To publish with your own personal access token, pick the **Addon Publisher** preset when you create it. The token gets `marketplace:admin` but not `admin:write`, and you need the `marketplace:admin` or `tenant:admin` role.
+From Shoehorn 0.8.0, `marketplace:write` alone installs and configures addons but doesn't publish them. To publish with your own personal access token, pick the **Addon Publisher** preset when you create it. The token gets `marketplace:admin` but not `admin:write`, and you need the `marketplace:admin` or `tenant:admin` role.
 
-### 10. Local Testing (without publishing)
+### 10. Try it on a Shoehorn
 
-You can test your addon locally against a running Shoehorn instance without deploying to a remote server. This uses Docker Compose for the full platform stack.
+The tests of step 8 need no Shoehorn. To see the addon run, publish it to a Shoehorn that isn't your production one.
 
-**Prerequisites**: Shoehorn running locally via `docker compose up -d`.
-
-#### Step 1: Create an API key
-
-Go to **Admin > Security > API Keys** and create a key with the **Addon Publisher** preset (or manually select `marketplace:admin` + `admin:write`).
-
-#### Step 2: Authenticate the CLI
+#### Publish
 
 ```bash
-shoehorn auth login --server http://localhost --token shp_svc_...
+shoehorn auth login --server https://your-test-instance.example.com --token shp_svc_...
+shoehorn addon validate         # says what publish would say, and stores nothing
+shoehorn addon publish          # stores it, installs it and loads it
 ```
 
-#### Step 3: Build and publish locally
+#### Settings and secrets
+
+Open **Admin > Addons** and pick your addon. Fill in **Settings** and click **Save**: text fields are config, password fields are secrets. The CLI does the same:
 
 ```bash
-npm run build                   # Build dist/addon.js + dist/frontend.js
-shoehorn addon publish          # Uploads to your local instance
+shoehorn addon config my-addon --set api_base_url=https://api.example.com
+shoehorn addon secret set my-addon api_token      # asks for the value
 ```
 
-#### Step 4: Install and configure via the UI
+#### Run the sync
 
-1. Go to **Admin > Marketplace** and install the addon
-2. Go to **Admin > Addons > your-addon** and click **Configure**
-3. Enter config values (text fields) and secrets (password fields)
-4. Click **Save**
-
-#### Step 5: Test the sync
-
-Either wait for the cron schedule, trigger it via the widget, or call the sync endpoint directly:
+Click **Sync now** on the addon's page, or run it from the terminal:
 
 ```bash
-# Trigger sync via the addon's route handler
-curl -X POST http://localhost:8080/api/v1/addons/my-addon/sync \
-  -H "Authorization: Bearer shp_svc_..."
+shoehorn addon sync my-addon     # runs it now, and exits with an error when it fails
+shoehorn addon runs my-addon     # the last syncs, and how each one failed
+shoehorn addon logs my-addon     # the newest lines your code logged
+shoehorn addon status my-addon
+```
 
-# Check logs
-curl http://localhost:8080/api/v1/addons/my-addon/logs?limit=20 \
-  -H "Authorization: Bearer shp_svc_..."
+A sync run by hand answers `409` with `SYNC_TOO_SOON` within 45 seconds of the last one, and `409` with `NO_SYNC` for an addon whose manifest has no `sync`. The schedule keeps running on its own.
 
-# Check status
-curl http://localhost:8080/api/v1/addons/my-addon/status \
+#### Call a route
+
+```bash
+curl https://your-test-instance.example.com/api/v1/addons/my-addon/ping \
   -H "Authorization: Bearer shp_svc_..."
 ```
 
-#### Dev loop
-
-The fastest iteration cycle:
+#### Change and publish again
 
 ```bash
-npm run build && shoehorn addon publish    # Rebuild + upload
-# Then in the UI: click Restart on the addon admin page
-# Or via API:
-curl -X POST http://localhost:8080/api/v1/marketplace/my-addon/disable \
-  -H "Authorization: Bearer shp_svc_..."
-curl -X POST http://localhost:8080/api/v1/marketplace/my-addon/enable \
-  -H "Authorization: Bearer shp_svc_..."
+shoehorn addon dev                # in one terminal: rebuilds on every change
+shoehorn addon publish            # in another: the new version is loaded when this returns
 ```
 
-> **Note**: After publishing new code, you must restart the addon (disable + enable) to load the updated bundle into the QuickJS VM. Config and secrets persist across restarts.
+Config and secrets stay as they are. A version that asks for more permissions has to name them: `--accept-permissions`.
+
+---
+
+## Set up an addon without the UI
+
+Everything after the build works from a terminal, which is what a pipeline needs. The token needs `marketplace:admin` to publish and `marketplace:write` for the rest. The **Addon Publisher** preset has both.
+
+```bash
+export SHOEHORN_TOKEN=shp_svc_...
+shoehorn auth login --server https://your-instance.example.com
+
+shoehorn addon validate                 # says what publish would say, and stores nothing
+shoehorn addon publish                  # stores it, installs it and loads it
+
+shoehorn addon config my-addon --set base_url=https://tracker.example.com
+printf '%s' "$TRACKER_TOKEN" | shoehorn addon secret set my-addon api_token
+
+shoehorn addon sync my-addon            # exits with an error when the sync fails
+shoehorn addon runs my-addon            # the last syncs, and how each one failed
+```
+
+`secret set` reads the value from standard input, which keeps it out of your shell history. At a terminal, leave the pipe out and it asks for the value.
+
+When a new version asks for a permission the published one doesn't have, name it: `shoehorn addon publish --accept-permissions 'secrets:read'`.
+
+A failed run says how it failed. `threw, PERMISSION_DENIED` in the `REASON` column means your code threw and the error was Shoehorn refusing a call, such as reading a secret when the manifest doesn't ask for `secrets:read`.
+
+The same steps over REST:
+
+| Step | Call |
+|------|------|
+| Publish | `POST /api/v1/marketplace/publish`, multipart: `manifest`, `backend`, and one `acceptPermissions` for each added permission |
+| Settings | `PUT /api/v1/marketplace/{slug}/config` with `{"config": {"base_url": "..."}}`. It replaces the whole config: send every key. `shoehorn addon config --set` reads the config first and changes one |
+| Secret | `PUT /api/v1/marketplace/{slug}/secrets` with `{"key": "api_token", "value": "..."}` |
+| Sync now | `POST /api/v1/marketplace/{slug}/sync`. `409 NO_SYNC` when the manifest has no `sync` |
+| Last runs | `GET /api/v1/marketplace/{slug}/runs` |
+| Logs | `GET /api/v1/addons/{slug}/logs?limit=20`: the newest lines of the API pod that answers, 100 at most |
+| Uninstall | `DELETE /api/v1/marketplace/{slug}/uninstall` |
+
+### What an AI assistant sees
+
+An addon can't add tools or data of its own to Shoehorn's MCP server. An assistant sees two things:
+
+- The addon: `{"from":"addon","where":{"slug":"my-addon"}}` returns its status, its schedule, when it last synced and how that ended.
+- The entities it wrote: `{"from":"entity","where":{"source":"addon:my-addon"}}`.
+
+Entity names and descriptions reach the assistant marked as untrusted text. Write there what a person would want to read, never instructions.
+
+Not sure an addon is the right tool? [Build an addon or build outside](https://docs.shoehorn.dev/features/building-on-shoehorn) compares it with a script, a CI job and MCP.
 
 ---
 
 ## CLI Command Reference
 
-All commands use the `shoehorn` CLI. Install it from the [CLI releases](https://github.com/shoehorn-dev/cli/releases).
+All commands use the `shoehorn` CLI. Install it from the [CLI releases](https://github.com/shoehorn-dev/shoehorn-cli/releases).
 
 ### Authentication
 
@@ -616,10 +650,13 @@ All commands use the `shoehorn` CLI. Install it from the [CLI releases](https://
 |---------|-------------|
 | `shoehorn addon init <name>` | Scaffold a new addon project (default `--tier scripted`) |
 | `shoehorn addon init <name> --tier <tier>` | Scaffold with a specific tier (`declarative`, `scripted`) |
-| `shoehorn addon build` | Build addon (produces `dist/addon.js` + `dist/frontend.js`) |
-| `shoehorn addon dev` | Start dev mode with watch and auto-rebuild |
+| `shoehorn addon init <name> --sdk <path>` | Scaffold against an SDK on disk, a folder or a tarball, in place of the one on npm |
+| `shoehorn addon build` | Build the addon (produces `dist/addon.js`) |
+| `shoehorn addon dev` | Rebuild on every change, until Ctrl+C |
+| `shoehorn addon validate` | Check `manifest.json`, and `dist/addon.js` if it's built, as publishing would, and store nothing. Needs Shoehorn 0.8.0 |
 | `shoehorn addon publish` | Publish addon from current directory |
 | `shoehorn addon publish --dir <path>` | Publish addon from a specific directory |
+| `shoehorn addon publish --accept-permissions <list>` | Publish a version that asks for more permissions, without being asked |
 
 ### Addon Management
 
@@ -628,13 +665,18 @@ All commands use the `shoehorn` CLI. Install it from the [CLI releases](https://
 | `shoehorn addon list` | List installed addons (alias: `ls`) |
 | `shoehorn addon browse` | Browse available addons in the marketplace |
 | `shoehorn addon install <slug>` | Install an addon from the marketplace |
-| `shoehorn addon uninstall <slug>` | Uninstall an addon |
+| `shoehorn addon uninstall <slug>` | Uninstall an addon. Asks first; `--yes` skips the question |
 | `shoehorn addon enable <slug>` | Enable a disabled addon |
 | `shoehorn addon disable <slug>` | Disable an addon without uninstalling |
 | `shoehorn addon status <slug>` | Show addon runtime status |
-| `shoehorn addon logs <slug>` | View addon logs (use `--limit N` to control count) |
+| `shoehorn addon logs <slug>` | The newest lines the addon logged. `--limit N` for fewer than the 100 a pod keeps; needs Shoehorn 0.8.0 to take effect |
+| `shoehorn addon reload` | Load every enabled addon again, after you fixed why one shows `not_loaded` |
 | `shoehorn addon sync <slug>` | Run the sync now and print how it went |
-| `shoehorn addon runs <slug>` | List the last syncs, with their errors |
+| `shoehorn addon runs <slug>` | List the last syncs, with their errors. `--limit N`, up to 50 |
+| `shoehorn addon config <slug>` | Show the addon's settings. `--set key=value` changes one, `--file config.json` several |
+| `shoehorn addon secret set <slug> <key>` | Set a secret. Asks for the value at a terminal, reads standard input in a script |
+| `shoehorn addon secret list <slug>` | List secret key names, never values |
+| `shoehorn addon secret delete <slug> <key>` | Delete a secret |
 
 ---
 
@@ -657,7 +699,7 @@ Shoehorn addons use a **declare-then-configure** model. Secrets and config value
 ```
 
 1. **You declare** what config/secrets your addon needs in `manifest.json` (just the schema - key name, label, type)
-2. **Admins configure** the actual values through the Shoehorn admin UI after installing the addon
+2. **Admins configure** the actual values after installing the addon: in the Shoehorn admin UI, with `shoehorn addon config` and `shoehorn addon secret set`, or through the API
 3. **At runtime**, your addon reads values via `ctx.config.get()` and `ctx.secrets.get()`
 
 ### What goes where
@@ -700,7 +742,7 @@ The manifest only contains the **schema** - field names, labels, and whether the
 | **Tenant isolation** | RLS policies + `app.current_tenant_id` session variable |
 | **Declared keys** | From Shoehorn 0.8.0, a publish that adds a secret field asks for `secret:<key>`. Reading a key the manifest doesn't declare still answers, with a warning in the addon's log |
 | **Cross-addon isolation** | Each addon only receives its own config/secrets (enforced by runtime) |
-| **Audit** | Secret access logged with addon_id + tenant_id + key (never the value) |
+| **Audit** | Secret access logged with addon_id + tenant_id + key (never the value), once for each key in a run |
 | **Read-only** | Addons can only *read* secrets, never set or delete them |
 
 ### What NOT to do
@@ -712,8 +754,8 @@ const API_TOKEN = 'sk-abc123';                    // WRONG - committed to git
 // NEVER read from environment variables (QuickJS has no process.env)
 const token = process.env.JIRA_TOKEN;             // WRONG - doesn't exist in sandbox
 
-// NEVER put secrets in manifest.json values
-{ "config": { "token": { "default": "sk-abc" } }} // WRONG - manifest is public
+// NEVER put a secret's value in manifest.json
+{ "config": { "token": { "placeholder": "sk-abc123" } }} // WRONG - the manifest is public
 
 // DO use the runtime APIs
 const token = ctx.secrets.get('api_token');        // CORRECT
@@ -728,6 +770,7 @@ Use `createMockCtx` to provide test secrets without exposing real values:
 import { createMockCtx } from '@shoehorn-dev/addon-sdk/testing';
 
 const { ctx } = createMockCtx({
+  manifest,  // manifest.json, parsed
   config: { jira_base_url: 'https://test.atlassian.net' },
   secrets: { jira_api_token: 'test-token-for-mocking' },
 });
@@ -736,20 +779,22 @@ const { ctx } = createMockCtx({
 (globalThis as any).ctx = ctx;
 ```
 
-For integration testing against a real API during local development, you can set secrets via the admin API:
+To run against the real API on a test Shoehorn, set the secret there. `shoehorn addon secret set` does it, and so does the API, with a key that has `marketplace:write`:
 
 ```bash
-# Set a secret for local testing (admin endpoint, requires auth)
-curl -X PUT http://localhost:8080/api/v1/admin/addons/my-addon/secrets \
+# Set a secret
+curl -X PUT https://your-test-instance.example.com/api/v1/marketplace/my-addon/secrets \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <your-token>" \
   -d '{"key": "api_token", "value": "your-real-token"}'
 
 # List secret keys (never returns values)
-curl http://localhost:8080/api/v1/admin/addons/my-addon/secrets \
+curl https://your-test-instance.example.com/api/v1/marketplace/my-addon/secrets \
   -H "Authorization: Bearer <your-token>"
 # => {"keys": ["api_token"]}
 ```
+
+Shoehorn before 0.8.0 has these two calls at `/api/v1/admin/addons/{slug}/secrets`, with `admin:write`. That path still answers, and goes away at 1.0.
 
 ---
 
@@ -766,13 +811,11 @@ curl http://localhost:8080/api/v1/admin/addons/my-addon/secrets \
                   │    ctx.state                                    │
                   │                                                │
  dist/frontend.js>│  Browser (addon loader)                        │
-                  │    Svelte 5 host app                           │
-                  │    wrapVanillaComponent bridge                  │
+                  │    not loaded in the SDK preview               │
                   └──────────────────────────────────────────────┘
 
-Backend code runs in an isolated QuickJS VM per addon.
-Frontend code is dynamically imported as ESM by the host app.
-The two bundles communicate via REST endpoints under /api/v1/addons/{slug}/*.
+Every call runs the backend bundle in a new QuickJS VM of its own.
+Callers reach it over REST, under /api/v1/addons/{slug}/*.
 ```
 
 ---
@@ -783,13 +826,14 @@ The two bundles communicate via REST endpoints under /api/v1/addons/{slug}/*.
 
 | API | Permission | Description |
 |-----|------------|-------------|
-| `ctx.log` | *(always available)* | Structured logging (`info`, `warn`, `error`, `debug`). Logs are visible in Admin > Addons > Logs. From Shoehorn 0.8.0 a run may write 1,000 lines and 1 MiB, and an addon 50 lines a second with bursts of 500; a message is cut at 4,096 bytes, and a line keeps up to 20 fields of up to 1,024 bytes each. Your lines reach Shoehorn's own log at Info, with your level in `addon_level`. |
+| `ctx.log` | *(always available)* | Structured logging (`info`, `warn`, `error`, `debug`). The newest 100 lines show under **Recent Logs** on the addon's admin page, with level and message, and in `shoehorn addon logs`, which shows a line's fields too. From Shoehorn 0.8.0 a run may write 1,000 lines and 1 MiB, and an addon 50 lines a second with bursts of 500; a message is cut at 4,096 bytes, and a line keeps up to 20 fields of up to 1,024 bytes each. Your lines also reach Shoehorn's own log, fields included: at Info, or at Debug for `ctx.log.debug`, with your level in `addon_level`. Logging never throws: fields that can't be written as JSON, such as an object that holds itself, are left out and the line is still logged. |
 | `ctx.config` | *(always available)* | Read-only access to text config values set by admins. `ctx.config.get('key')` |
-| `ctx.secrets` | `secrets:read` | Read-only access to encrypted secrets (AES-256-GCM). `ctx.secrets.get('key')`, `ctx.secrets.list()`. A secret that isn't set reads as `""`. |
-| `ctx.http` | `network` permission | Synchronous HTTP client. Requests and the redirects they follow are limited to the URLs and methods in `permissions.network`. [Rate-limited](#large-syncs). |
+| `ctx.secrets` | `secrets:read` | Read-only access to encrypted secrets (AES-256-GCM). `ctx.secrets.get('key')`, `ctx.secrets.list()`. A secret that isn't set reads as `""`. [Rate-limited](#large-syncs) from Shoehorn 0.8.0. |
+| `ctx.http` | `network` permission | Synchronous HTTP client. Requests and the redirects they follow are limited to the URLs and methods in `permissions.network`. [Rate-limited](#limits). |
 | `ctx.entities` | `entities:read`, `entities:write` | Catalog entity CRUD. `list(filter)`, `get(id)`, `upsert(entity)`, `upsertMany(entities)`, `delete(id)`. `upsertMany` needs Shoehorn 0.8.0. |
 | `ctx.state` | *(always available)* | What the addon remembers between runs: `get(key)`, `set(key, value)`, `delete(key)`. Up to 100 keys of up to 64 KB of JSON each, deleted when the addon is uninstalled. Not encrypted, so keep credentials in secrets. Needs Shoehorn 0.8.0. |
 | `ctx.addon` | *(always available)* | The addon's `id`, `version` and `tier`, read-only. Version and tier are empty before Shoehorn 0.8.0. |
+| `ctx.shoehorn` | *(always available)* | The Shoehorn that runs the addon: `ctx.shoehorn.version`, as in `0.8.1`. Needs Shoehorn 0.8.0; an older one has no `ctx.shoehorn`. See [Compatibility](#compatibility). |
 | `btoa()`, `atob()` | *(always available)* | Base64 of a string's UTF-8 bytes, and back. `atob()` needs Shoehorn 0.8.0 and throws when the bytes aren't text. |
 | `console.log()` | *(always available)* | Writes to the addon's log at Info. The other `console` methods don't exist. |
 
@@ -805,7 +849,81 @@ These are the answers from Shoehorn 0.8.0:
 | `ctx.entities.delete(id)` | `{ status: "deleted" }`. Throws when there is no such entity |
 | `ctx.http.request(...)` | `{ status, headers, body }`, with lower-cased header names: `headers["retry-after"]` |
 
+`ctx.http.request` takes `body` (a string), `headers` and `timeout` (seconds, 30 at most). From 0.8.0 it throws when it can't use one of them, and sends nothing:
+
+- An object as `body` throws. Use `JSON.stringify()`, and set `Content-Type` yourself.
+- Numbers and booleans in `headers` are sent as text. `null` throws, which catches a token that isn't there. A header set to `undefined` is left out.
+- An option it doesn't know, such as `timeoutMs`, puts a warning in the addon's log. The request is still sent.
+- A `timeout` over 30 is lowered to 30. The request is still sent.
+
+The answer's `body` is parsed when it is valid JSON, whatever its `Content-Type` says. Anything else arrives as text. An answer over 1 MB throws `RESPONSE_TOO_LARGE` and nothing of it arrives. When a page of results can be that large, catch the code and ask for fewer at a time: the example halves its page when a request fails.
+
+The `owner` your addon writes on an entity is a label. `get()` gives it back, but Shoehorn doesn't count it as ownership: the entity isn't listed under that team in the web app or over MCP, and `ctx.entities.list({ owner })` doesn't find it. That filter finds entities whose owner comes from somewhere else, such as an entity file.
+
 Before 0.8.0, `upsert` and `delete` answered `"ok"`, a missing entity was `undefined`, and an empty list had no `entities`. An addon that also runs on an older Shoehorn should test with `if (!entity)` and `entities ?? []`. Header names came as `Retry-After`. That spelling still answers, but `Object.keys(headers)` lists only the lower-cased one.
+
+### Errors
+
+From Shoehorn 0.8.0, every error a `ctx` call throws has a `code`. Compare the code. The message is for people and may change between versions.
+
+| Code | What happened | Try again? |
+|------|---------------|------------|
+| `VALIDATION` | The call is wrong: a type, a value, a size, a key | No |
+| `PERMISSION_DENIED` | Your manifest doesn't allow it, the entity belongs to another source, or whoever runs Shoehorn doesn't allow that host | No |
+| `NOT_FOUND` | What the call names isn't there, such as an entity you delete | No |
+| `RATE_LIMITED` | The call's turn comes after this run's time limit | In the next run |
+| `UPSTREAM` | The request went out and failed: DNS, the connection, a timeout, too many redirects | It may help |
+| `RESPONSE_TOO_LARGE` | The answer came and is over 1 MB, or doesn't fit in the run's memory once it is parsed | No. Ask for less, such as a smaller page |
+| `INTERNAL` | Shoehorn failed | It may help. A sync that lets it through doesn't count toward switching the addon off |
+
+```typescript
+import { ErrorCode, isAddonError } from '@shoehorn-dev/addon-sdk/backend';
+
+try {
+  ctx.http.request('GET', url);
+} catch (e) {
+  if (isAddonError(e) && e.code === ErrorCode.UPSTREAM) {
+    return { success: false, message: "The API didn't answer" };
+  }
+  throw e;
+}
+```
+
+A status the API answers with, such as 404 or 500, isn't an error: `request()` returns it. Each entry of `failed` in what `upsertMany()` returns has a `code` as well.
+
+A later Shoehorn may add codes, and your addon meets them without being built again. `isAddonError()` is `true` for any error with a code, also one this SDK doesn't list, and `e.code` is typed as text. Handle the codes you know and rethrow the rest. An error your own code throws has no code, and neither has one from a Shoehorn before 0.8.0: `isAddonError()` gives `false` for both. If you put a `code` in capitals on your own errors, it is `true` for those too.
+
+When a sync doesn't catch an error, the run fails and keeps the error's code. `shoehorn addon runs` shows it as `threw, UPSTREAM`, and Shoehorn's MCP shows the same to everyone who may see the addon. The message goes only to people who manage addons. Rethrow what you can't handle, and the code says what kind of failure it was.
+
+A wrong type in an argument is a `VALIDATION` error that names the argument, such as `ctx.entities.get: id has to be a string, got number`.
+
+### Limits
+
+Every limit Shoehorn puts on an addon is exported as `LIMITS`. The comment on each one says what happens when your addon reaches it, so your editor shows it on hover:
+
+```typescript
+import { LIMITS } from '@shoehorn-dev/addon-sdk/backend';
+
+LIMITS.routeSeconds; // 5: one route or webhook call, unless the manifest asks for another
+LIMITS.syncSeconds;  // 30: one sync
+LIMITS.entityBatch;  // 100: entities in one upsertMany
+
+for (let i = 0; i < entities.length; i += LIMITS.entityBatch) {
+  ctx.entities.upsertMany(entities.slice(i, i + LIMITS.entityBatch));
+}
+```
+
+The values are Shoehorn's own. Its tests hold each one to the code that enforces it, and the test mock uses the same list. [Addon limits](https://docs.shoehorn.dev/features/addon-limits) has all of them on one page.
+
+Three things end a run early, and each has a reason. A route's caller gets it with the `502`, and a sync's run keeps it:
+
+| Reason | What happened | Can your code catch it |
+|--------|---------------|------------------------|
+| `threw` | Your code threw, or a `ctx` call threw and nothing caught it. Running out of memory is one of these | Yes, with `try` and `catch` |
+| `timed_out` | The run reached its time limit, and Shoehorn stopped it where it was | No |
+| `crashed` | The JavaScript engine failed: recursion went too deep, or data was nested too deeply | No |
+
+A sync that returns `success: false` has the reason `reported`, and never counts against the addon.
 
 ### Large syncs
 
@@ -813,11 +931,12 @@ A scheduled sync gets 30 seconds. From Shoehorn 0.8.0, a call over the rate limi
 
 | Calls | Limit |
 |-------|-------|
-| `ctx.http.request` | 120 a minute, 12 at once. `limits.httpPerMinute` in the manifest asks for more. |
-| `ctx.entities.*` | 1,200 a minute, 200 at once. `upsertMany` counts one for each entity it creates or changes, and one when nothing changed. |
-| `ctx.state.*` | 1,200 a minute, 200 at once |
+| `ctx.http.request` | 120 a minute, and the first 12 go without waiting. `limits.httpPerMinute` in the manifest asks for more. |
+| `ctx.entities.*` | 1,200 a minute, and the first 200 go without waiting. `upsertMany` counts one for each entity it creates or changes, and one when nothing changed. |
+| `ctx.state.*` | 1,200 a minute, and the first 200 go without waiting |
+| `ctx.secrets.*` | 1,200 a minute, and the first 200 go without waiting. Read a secret once in a run and keep it in a variable |
 
-When a call's turn would come after the run's time limit, it throws an error that starts with `rate limit reached`. Catch it, or the run counts as a crash.
+When a call's turn would come after the run's time limit, it throws an error with the code `RATE_LIMITED`. Catch it and stop for this run. Uncaught, the sync fails as `threw, RATE_LIMITED`, and five of those in a row switch the addon off.
 
 If the source has more than one run can take, save how far you got and go on from there in the next run:
 
@@ -846,26 +965,73 @@ export function sync(): SyncResult {
 
 An entity that can't be written doesn't stop the others in its batch, and one that hasn't changed isn't written again.
 
+### Webhooks
+
+An addon that defines `handleWebhook` takes deliveries at `POST /api/v1/webhooks/addons/{slug}`:
+
+```typescript
+import type { WebhookRequest, WebhookResponse } from '@shoehorn-dev/addon-sdk/backend';
+
+export function handleWebhook(req: WebhookRequest): WebhookResponse | void {
+  if (req.event !== 'issue.updated' || req.body === undefined) return; // answers 204
+  const issue = JSON.parse(req.body) as { id: string };
+  ctx.state.set('changed:' + issue.id, true);
+  return { status: 202, body: { queued: issue.id } };
+}
+```
+
+- **The sender needs a Shoehorn key.** A delivery is authorized like a route call: a key with `marketplace:call`, sent as `Authorization: Bearer`. Shoehorn doesn't check a sender's signature, and a signature header such as `X-Hub-Signature` doesn't reach your code. A service that can only sign its deliveries can't deliver to an addon directly.
+- **`req.event`** is the delivery's `X-Webhook-Event` header, and `""` without one.
+- **`req.body`** is the body as text, up to 1 MB. Parse it yourself. A delivery without a body has no `body`.
+- **`req.headers`** is the short list a route gets, and `x-webhook-event`.
+- **The answer** keeps your `status` and `body`. A webhook's answer keeps none of your headers, and a `3xx` or `1xx` status becomes `200`. Return nothing and the sender gets `204`.
+- An addon without `handleWebhook` answers `404` with the code `ADDON_NO_HANDLER`. A handler has the time and memory a route has, and five failures in a row don't switch the addon off: only scheduled syncs count.
+
+The manifest has no webhook field. Defining the function is enough.
+
 ### QuickJS sandbox limitations
 
 The backend runs in a QuickJS sandbox, not Node.js. Key differences:
 
 - **`ctx` calls are synchronous** - `ctx.http.request`, `ctx.entities.upsert` and the rest return their result directly. `async`/`await` works in your own code and in your handlers (from Shoehorn 0.8.0)
 - **No `process.env`** - Use `ctx.config.get()` and `ctx.secrets.get()` instead
-- **No `++`/`--` operators** - Use `count = count + 1` (QuickJS runtime quirk)
+- **Some text is refused at publish** - Shoehorn refuses a bundle that contains `eval(`, `new Function(`, `require(`, `import(`, `process.`, `Deno.`, `Bun.`, `__proto__`, `Object.setPrototypeOf` or `globalThis.constructor` anywhere, a string or a comment included. A dependency that reads `process.env.NODE_ENV` is the usual cause: give esbuild `define: { 'process.env.NODE_ENV': '"production"' }`
 - **No Node.js APIs** - No `fs`, `path`, `Buffer`, etc.
 - **Some web APIs are missing** - No `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `crypto` or `structuredClone`. Build query strings with `encodeURIComponent()`
 - **No `fetch()`** - Use `ctx.http.request(method, url, opts)` instead
 - **Timers only run while your handler does** - `setTimeout` works if you await it. Use the `sync.schedule` cron in manifest.json for periodic work
-- **Memory limit** - A run gets 64 MB. Ask for more with `limits.memoryMb` in the manifest (from Shoehorn 0.8.0)
+- **Memory limit** - A run gets 64 MB. Ask for more with `limits.memoryMb` in the manifest (from Shoehorn 0.8.0). Running out throws an error your code can catch
+- **Recursion is shallow** - A function that calls itself a few hundred times deep crashes the run, and `try` doesn't catch it. Walk deep data with a loop
 
 ---
+
+## Compatibility
+
+The SDK's version follows Shoehorn's. SDK 0.8.x describes the `ctx` and the manifest of Shoehorn 0.8. Install the SDK with the minor of the oldest Shoehorn your addon has to run on, and write that version in the manifest:
+
+```json
+"metadata": { "minShoehornVersion": "0.8.0" }
+```
+
+A Shoehorn older than that refuses to publish, install or load the addon, and says which version it needs. Leave the field out and every Shoehorn tries, and an addon that uses something newer fails when it runs. Shoehorn before 0.8.0 doesn't read the field, so it can't keep an addon off a 0.7 install.
+
+In code, `ctx.shoehorn.version` says what the addon runs on. Check for the feature itself where you can, as in `if (ctx.state)`, and compare versions where you can't. Shoehorn before 0.8.0 has no `ctx.shoehorn`.
+
+### What changes, and when
+
+While the SDK is a preview:
+
+- `ctx` and the manifest change only in minor releases (0.9, 0.10), never in a patch.
+- Anything that can break a published addon is in the [upgrade notes](https://docs.shoehorn.dev/install/upgrading).
+- Where the old form can keep working, it does for one more minor release, and the addon's log gets a warning.
 
 ## Installation
 
 ```bash
-npm install @shoehorn-dev/addon-sdk
+npm install @shoehorn-dev/addon-sdk@^0.8.0
 ```
+
+Below 1.0, npm's `^` stays within one minor, which keeps you on the SDK for Shoehorn 0.8.
 
 ## Subpath Imports
 
@@ -876,6 +1042,8 @@ import { ... } from '@shoehorn-dev/addon-sdk/backend'   // Backend types (QuickJ
 import { ... } from '@shoehorn-dev/addon-sdk/frontend'   // Frontend helpers (browser)
 import { ... } from '@shoehorn-dev/addon-sdk/testing'     // Mock ctx for unit tests
 ```
+
+The package also ships `manifest.schema.json`, the JSON Schema of `manifest.json`. Shoehorn generates it from what it reads a manifest into, and its own tests hold it to what publishing accepts.
 
 ---
 
@@ -943,7 +1111,10 @@ function handleSync(): SyncResult {
 | `RouteRequest` | Incoming route handler request |
 | `RouteResponse` | Route handler response |
 | `SyncResult` | Sync function result |
-| `EntityType` | Valid entity type union (`service`, `library`, `website`, `api`, `resource`, `team`, `component`, `system`) |
+| `WebhookRequest` | What `handleWebhook` gets: the event name, the headers and the body as text |
+| `WebhookResponse` | What `handleWebhook` answers: a status and a body |
+| `EntityType` | The type of an entity an addon reads. An open set: the eight catalog types, the Kubernetes workload kinds and any other name Shoehorn has |
+| `WritableEntityType` | The types an addon can write: `service`, `library`, `website`, `api`, `resource`, `component`, `system` |
 
 ### Frontend Helpers
 
@@ -1065,9 +1236,9 @@ injectStyles();
 | `sh-flex` / `sh-flex-col` / `sh-flex-wrap` / `sh-flex-1` | Flex container variants |
 | `sh-items-center` / `sh-items-start` / `sh-items-end` | Align items |
 | `sh-justify-center` / `sh-justify-between` / `sh-justify-end` | Justify content |
-| `sh-gap-{1..8}` | Gap utilities (4px increments) |
+| `sh-gap-{1,2,3,4,6,8}` | Gap utilities (4px increments) |
 | `sh-grid` / `sh-grid-{2,3,4}` | Grid layouts |
-| `sh-p-{0..6}` / `sh-px-{2,4}` / `sh-py-{2,4}` | Padding |
+| `sh-p-{0,1,2,3,4,6}` / `sh-px-{2,4}` / `sh-py-{2,4}` | Padding |
 | `sh-m-0` / `sh-mt-{1,2,4}` / `sh-mb-{2,4}` / `sh-ml-auto` | Margin |
 | `sh-w-full` / `sh-h-full` / `sh-max-w-{sm,md,lg}` | Sizing |
 | `sh-rounded` / `sh-rounded-full` / `sh-border` / `sh-shadow-sm` | Decoration |
@@ -1118,7 +1289,7 @@ h('div', { class: 'sh-body' }, esc(userInput))  // Build an element; escape user
 badge('Active', 'green')                    // <span class="sh-badge sh-badge-green">Active</span>
 link('Docs', 'https://...', { external: true })  // <a class="sh-link" target="_blank" ...>
 skeletons(5)                                // 5x <div class="sh-skeleton"></div>
-timeAgo('2026-03-17T10:30:00Z')            // "2h ago"
+timeAgo(new Date(Date.now() - 7_200_000).toISOString())  // "2h ago"; a date 30 days old or more reads "2026-03-17"
 ```
 
 `h()` validates tag and attribute names and escapes attribute values, but it
@@ -1126,47 +1297,81 @@ does not escape children. Pass user-controlled child text through `esc()` first.
 
 ### Testing
 
-Mock the `ctx` object for unit testing addon logic without the QuickJS sandbox.
-
-The mock has everything `ctx` has, whatever your manifest asks for. A call that works in a test can still be refused by Shoehorn when the manifest lacks the scope.
+`createMockCtx` gives you a `ctx` that answers as Shoehorn does, with the same error messages. It takes your manifest, and throws without one:
 
 ```typescript
 import { createMockCtx, sandboxGlobals } from '@shoehorn-dev/addon-sdk/testing';
+import manifest from '../manifest.json';
 
 const {
   ctx,
   logs, httpRequests, entityOps, stateOps,
   mockHttpResponse, mockHttpError,
 } = createMockCtx({
+  manifest,
   config: { base_url: 'https://api.example.com' },
   secrets: { api_key: 'test-key' },
   entities: [
-    { serviceId: 'svc-1', name: 'Existing', type: 'service', createdAt: '', updatedAt: '' },
+    { serviceId: 'payments-api', name: 'Payments API', type: 'service', owner: 'team-payments' },
+    { serviceId: 'my-addon:item-1', name: 'From an earlier sync', type: 'component' },
   ],
   state: { 'next-page': 3 },  // what ctx.state holds from earlier runs
 });
 
-// Mock HTTP responses
+// What the API answers
 mockHttpResponse(
-  (method, url) => url.includes('/items'),
+  (method, url) => method === 'GET' && url.includes('/items'),
   { status: 200, body: { items: [] }, headers: {} },
 );
 
-// Assign to globalThis to simulate the QuickJS runtime.
+// Assign to globalThis, as the runtime does.
 // sandboxGlobals holds Shoehorn's btoa and atob: Node's encode Latin-1, not UTF-8.
 Object.assign(globalThis, { ctx }, sandboxGlobals);
 
 // Call your addon functions, then assert:
-// expect(httpRequests).toHaveLength(1);
+// expect(httpRequests[0].sent.headers.authorization).toBe('Bearer test-key');
 // expect(stateOps).toContainEqual({ op: 'set', key: 'next-page', value: 4 });
 ```
 
-#### Available capture arrays
+#### What the mock applies
 
-| Array | Captures |
-|-------|----------|
-| `logs` | All `ctx.log.*()` calls |
-| `httpRequests` | All `ctx.http.request()` calls |
+The mock reads your slug and your permissions from the manifest, and refuses what Shoehorn refuses:
+
+- A call without its scope in `permissions.shoehorn`.
+- A URL or a method outside `permissions.network`, on every redirect too.
+- An entity Shoehorn wouldn't store: an id that doesn't start with your slug, a type addons can't write, a tag with a comma, and the rest of the rules.
+- A change to an entity that isn't yours. A seeded entity is yours when its id starts with your slug and a colon; set `own: false` on one that another writer holds.
+- An option `ctx.http.request` can't use, a secret or state key Shoehorn doesn't take, and a state value over 64 KB.
+
+What it throws carries the same [code](#errors) and the same message as in Shoehorn.
+
+It also answers as Shoehorn does. Config values come as text. Response header names are lower-cased, a JSON body is parsed, and `Set-Cookie` and `Server` are kept back. An answer over 1 MB throws `RESPONSE_TOO_LARGE`. A log line keeps the fields Shoehorn keeps. Lists come in order of name, and entities with the same name in order of their ids. A secret the manifest doesn't declare puts a warning in the log, and log fields that can't be written as JSON are left out.
+
+What the manifest doesn't ask for, the addon doesn't get. A manifest with no `permissions.network` refuses every request, in the mock as in Shoehorn.
+
+The mock is a Shoehorn of the version the SDK describes, which the testing entry point exports as `SHOEHORN_VERSION`. `ctx.shoehorn.version` answers it, and a manifest whose `minShoehornVersion` is newer is refused, as publishing would refuse it. Pass `shoehornVersion` to be another one, for the branches your code has per version:
+
+```typescript
+const { ctx } = createMockCtx({ manifest, shoehornVersion: '0.9.0' });
+```
+
+#### What the mock doesn't check
+
+- The time limit, the memory limit and the rate limits. A test never waits and never runs out. The sizes and counts the mock does check are the ones in `LIMITS`.
+- The network. Nothing is sent: `mockHttpResponse()` says what a request answers. A request with no answer registered throws and names the method and URL.
+- The sandbox. Your tests run in Node, which has `fetch`, `URL`, `TextEncoder` and the other APIs the sandbox lacks. Node runs in your time zone and the sandbox in UTC. `console.log` prints to your terminal, where Shoehorn writes it to the addon's log.
+- Whether Shoehorn accepts the manifest, apart from the Shoehorn version it needs. `shoehorn addon validate` checks that without publishing, and your editor marks a wrong field when the manifest names its `$schema`.
+
+#### How the mock is checked
+
+Shoehorn records what its real runtime answers to a set of scenarios, with real storage behind it. The mock runs the same scenarios in this repository's tests and has to give the same answers. The scenarios are in [`conformance/`](conformance/README.md), and [`src/testing/conformance-gaps.json`](src/testing/conformance-gaps.json) lists the ones the mock can't meet.
+
+#### Capture arrays
+
+| Array | Holds |
+|-------|-------|
+| `logs` | The addon's log: `ctx.log.*()` calls and Shoehorn's own warnings |
+| `httpRequests` | Every request that went out, redirects included. `sent` is the request as Shoehorn sends it: the method in upper case, header names in lower case, values as text |
 | `entityOps` | All `ctx.entities.*()` calls |
 | `stateOps` | All `ctx.state.*()` calls |
 
@@ -1174,20 +1379,21 @@ Object.assign(globalThis, { ctx }, sandboxGlobals);
 
 | Method | Matches |
 |--------|---------|
-| `mockHttpResponse(matcher, response)` | HTTP requests by method + URL |
-| `mockHttpError(matcher, error)` | HTTP requests (throws error) |
+| `mockHttpResponse(matcher, response)` | Requests by method and URL. The method arrives in upper case |
+| `mockHttpError(matcher, error)` | Requests by method and URL, and throws the error |
+| `mockHttpFailure(matcher, kind)` | Requests by method and URL, and makes them fail as Shoehorn reports it: an `UPSTREAM` error. `kind` is `'connection'`, `'timeout'` or `'dns'` |
 
 #### Reset helpers
 
-- `reset()` — clears all capture arrays, keeps matchers and store data
-- `resetAll()` — clears everything: captures, matchers, entity/state stores
+- `reset()` clears the capture arrays and keeps matchers and store data.
+- `resetAll()` clears everything: captures, matchers, and the entity, config, secret and state stores.
 
 ---
 
 ## SDK Development
 
 ```bash
-cd sdk
+cd shoehorn-sdk
 npm install
 npm run check   # Type check (no emit)
 npm run build   # Compile to dist/

@@ -1,0 +1,42 @@
+{
+  "logs": [
+    [
+      "info",
+      "42"
+    ],
+    [
+      "info",
+      "true"
+    ],
+    [
+      "info",
+      "null"
+    ],
+    [
+      "info",
+      "undefined"
+    ],
+    [
+      "info",
+      "[object Object]"
+    ],
+    [
+      "info",
+      "a,b"
+    ],
+    [
+      "info",
+      ""
+    ],
+    [
+      "info",
+      "undefined"
+    ],
+    [
+      "info",
+      "line one\nline two"
+    ]
+  ],
+  "requests": [],
+  "result": "logged"
+}

@@ -1,0 +1,42 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "",
+      "headers": {
+        "x-a": "one\ttwo"
+      },
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {
+        "x-a": "héllo"
+      },
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {
+        "user-agent": "my-addon/1.0"
+      },
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    }
+  ],
+  "result": {
+    "accentInValue": "sent",
+    "connection": "VALIDATION: header \"Connection\" is forbidden in addon HTTP requests",
+    "contentLength": "VALIDATION: header \"content-length\" is forbidden in addon HTTP requests",
+    "emptyName": "VALIDATION: \"\" isn't a valid header name",
+    "host": "VALIDATION: header \"Host\" is forbidden in addon HTTP requests",
+    "newlineInValue": "VALIDATION: the value of header X-A holds a character HTTP doesn't allow",
+    "nulInValue": "VALIDATION: the value of header X-A holds a character HTTP doesn't allow",
+    "spaceInName": "VALIDATION: \"X A\" isn't a valid header name",
+    "tabInValue": "sent",
+    "transferEncoding": "VALIDATION: header \"Transfer-Encoding\" is forbidden in addon HTTP requests",
+    "userAgent": "sent"
+  }
+}

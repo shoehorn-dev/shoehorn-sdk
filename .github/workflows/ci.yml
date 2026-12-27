@@ -49,13 +49,22 @@ jobs:
       - name: Verify package contents
         run: npm pack --dry-run
 
-      - name: Install example dependencies
+      # The example asks npm for the SDK of its Shoehorn version, which this commit may not be
+      # yet. Here it gets the SDK as this commit packs it.
+      - name: Pack the SDK
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Install the example against this SDK
         working-directory: examples/jira-sync
-        run: npm ci
+        run: npm install --no-save --no-audit --no-fund "$RUNNER_TEMP"/shoehorn-dev-addon-sdk-*.tgz
 
       - name: Type check example
         working-directory: examples/jira-sync
         run: npm run typecheck
+
+      - name: Test example
+        working-directory: examples/jira-sync
+        run: npm test
 
       - name: Build example
         working-directory: examples/jira-sync

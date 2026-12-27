@@ -1,0 +1,35 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "created": [
+      "conformance:item-1",
+      "Item one",
+      "service"
+    ],
+    "createdAtStays": true,
+    "keysOfTheAnswer": [
+      "entity",
+      "status"
+    ],
+    "keysOfTheEntity": [
+      "createdAt",
+      "name",
+      "serviceId",
+      "type",
+      "updatedAt"
+    ],
+    "statuses": [
+      "created",
+      "unchanged",
+      "updated"
+    ],
+    "timestampsAreText": [
+      "string",
+      "string"
+    ],
+    "timestampsAreUtcDates": true,
+    "unchangedAnswersTheStoredEntity": true,
+    "updatedName": "Item 1"
+  }
+}

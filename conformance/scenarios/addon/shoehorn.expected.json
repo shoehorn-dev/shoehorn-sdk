@@ -1,0 +1,10 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "kind": "string",
+    "shoehorn": {
+      "version": "0.8.0"
+    }
+  }
+}

@@ -15,25 +15,73 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 - Types for `atob()`, which needs Shoehorn 0.8.0, and for `console.log()` and the timers.
 - `sandboxGlobals` in the testing entry point: `btoa()` and `atob()` as Shoehorn runs them, for tests in Node.
 - `AddonEntityInput` and `WritableEntityType`.
+- `createMockCtx()` applies your manifest as Shoehorn does: the scopes, the URLs and methods in `permissions.network`, and the declared secrets.
+- `httpRequests[n].sent`: the request as Shoehorn sends it, with the method in upper case, header names in lower case and every value as text.
+- A conformance suite in `conformance/`. Shoehorn records what its runtime answers to each scenario, and the mock has to give the same.
+- `ErrorCode`, `isAddonError()`, `AddonError` and `AddonErrorCode` in the backend entry point. From Shoehorn 0.8.0 every error a `ctx` call throws has a `code`: `VALIDATION`, `PERMISSION_DENIED`, `NOT_FOUND`, `RATE_LIMITED`, `UPSTREAM`, `RESPONSE_TOO_LARGE` or `INTERNAL`. The README has the table. `isAddonError()` also takes a code a later Shoehorn adds.
+- A log line in `createMockCtx()` keeps the fields Shoehorn keeps: as JSON holds them, the first 20 by name, and a long value cut. `fieldsLeftOut` marks a line whose fields couldn't be written.
+- `RouteResponse.body` is optional, for an answer without a body.
+- The type check of `examples/jira-sync` refuses browser and Node APIs in backend code, as a project from `shoehorn addon init` does. Its manifest asks Jira for `GET` only.
+- `code` on each entry of `failed` in what `upsertMany()` returns.
+- `mockHttpFailure()`, which makes a request fail in a test the way Shoehorn reports it.
+- `ctx.shoehorn.version`: the Shoehorn that runs the addon. Needs Shoehorn 0.8.0.
+- `manifest.schema.json`, the JSON Schema of `manifest.json`. Name it in `"$schema"` and your editor completes and checks the manifest.
+- `SHOEHORN_VERSION` in the testing entry point, and a `shoehornVersion` option for `createMockCtx()`.
+- The README says which SDK goes with which Shoehorn, how `minShoehornVersion` keeps an addon off one that is too old, and what can change while the SDK is a preview.
+- `ADDON_GUIDE.md` in the package: how an addon works and where it goes wrong, for coding assistants. The `AGENTS.md` that `shoehorn addon init` writes points at it.
+- `LIMITS` in the backend entry point: every limit Shoehorn puts on an addon, with what happens at each in its JSDoc. The values come from Shoehorn's own list with `npm run conformance:pull`, and the mock uses them. The types name the limits that apply to each `ctx` call.
+- The README says what happens to an error a sync doesn't catch: from Shoehorn 0.8.0 its code stays on the run, for `shoehorn addon runs` and MCP to show.
+- `WebhookRequest` and `WebhookResponse`: what `handleWebhook` gets and what it answers. The README has a section on webhooks.
+- `LIMITS.secretsPerMinute` and `LIMITS.secretsAtOnce`. From Shoehorn 0.8.0, `ctx.secrets` reads wait for their turn as `ctx.entities` and `ctx.state` calls do: 1,200 a minute, 200 at once.
+- `LIMITS.runsAtOnceForOneAddon`: how many runs of one addon go at once, 4 on the smallest pod. A call over that waits, and doesn't hold up other addons while it does.
 
 ### Changed
 
+- `examples/jira-sync` is the reference addon from shoehorn-addons, copied file for file by `npm run example:pull`, with its tests. It pages through Jira, goes on with a large project in the next run, removes what is gone from Jira, and reports Jira's failures as failed runs. The copy that shipped before failed against Jira Cloud.
+- `createMockCtx()` needs your `manifest` (`manifest.json`, parsed) and throws without one. The addon's slug, version and tier come from it.
+- The mock throws for a request you registered no answer for, and names the method and URL. It used to answer an empty 200, which hid a typo in a URL.
+- The mock holds an entity to Shoehorn's rules, with Shoehorn's error messages. An id has to start with the addon's slug, as in `my-addon:item-1`. A test that wrote `svc-1` now fails as it would in Shoehorn.
+- In the mock, a seeded entity whose id doesn't start with the addon's slug belongs to someone else. The addon reads it and can't change or delete it.
+- The mock answers a request as Shoehorn does: a JSON body given as text is parsed, `Set-Cookie` and `Server` are kept back, and a redirect is followed to the answer you registered for where it leads. Matchers get the method in upper case.
+- `httpRequests` holds what went out. A call Shoehorn refuses sends nothing and isn't in it.
+- The mock lists entities by name and secrets by key, and `logs[n].message` is always text.
+- The mock throws errors with Shoehorn's codes, and refuses a wrong type in an argument as Shoehorn 0.8.0 does. `ctx.entities.get(5)` passed in the mock before.
+- In the mock, a request that keeps being redirected stops after five requests, as in Shoehorn. It sent six. A redirect to plain HTTP isn't followed.
+- `createMockCtx()` refuses a manifest whose `minShoehornVersion` is newer than the mock, as publishing would.
+- The example's manifest names its schema and the Shoehorn it needs.
+
 - `ctx.entities.get()` is typed as `{ entity: AddonEntity | null }`, which is what Shoehorn 0.8.0 answers. TypeScript now asks you to check for `null`, and the mock returns it instead of throwing.
+- The mock's `ctx.http.request()` throws for options Shoehorn 0.8.0 refuses, such as an object as `body` or a `null` header, and logs a warning for an option it doesn't know.
+- Header values in `HttpRequestOptions` can be numbers, booleans or `undefined`.
 - `ctx.entities.upsert()` can answer `unchanged`, in the types and in the mock.
-- `upsert()` and `upsertMany()` accept only the seven types Shoehorn lets an addon write. A literal such as `type: "deployment"` no longer compiles; it was already refused when it ran.
+- `upsert()` and `upsertMany()` accept only the seven types Shoehorn lets an addon write. A literal such as `type: "deployment"` no longer compiles; it was already refused when it ran. Neither does an entity you typed with `EntityType`: use `AddonEntityInput` or `WritableEntityType`.
 - The mock lower-cases response header names and refuses the secret keys Shoehorn refuses.
 - The README lists what each call returns and which web APIs the sandbox doesn't have.
+- The README says that the `owner` an addon writes on an entity is a label, not ownership.
 - The README says how Shoehorn 0.8.0 paces HTTP, entity and state calls, and how to sync more than fits in one run.
 - The README covers `async` handlers, handlers that return nothing, and timers, as they work from Shoehorn 0.8.0.
 - `SyncResult` and the README say what makes a sync a failed one, and when Shoehorn 0.8.0 switches an addon off.
 - The README says how `sync.schedule` works from Shoehorn 0.8.0: real cron in UTC, checked when you publish.
+- `LIMITS.syncGapSeconds` is 45, up from 40. A sync you start by hand no longer takes the next scheduled sync away.
+- In the mock, an answer over 1 MB throws `RESPONSE_TOO_LARGE`, as in Shoehorn. It used to arrive whole, so a test passed where a published addon failed.
+- `ctx.log` never throws, in Shoehorn 0.8.0 and in the mock. Fields that can't be written as JSON, such as an object that holds itself, are left out and the line is still logged. A log call in a `catch` block could throw over the error it was reporting.
+- The mock lists entities that share a name in the order of their ids, as Shoehorn 0.8.0 does. Paging through them meets each one once.
+- The example asks Jira for half as many issues when a page is over 1 MB (`RESPONSE_TOO_LARGE`), and for nothing less when the request failed on the way. It gives a request no more time than the run has left, and it handles a project key with an underscore.
 - `@shoehorn-dev/addon-sdk/frontend` isn't supported in the SDK preview: Shoehorn 0.8.0 doesn't load addon widgets and tabs. The entry point stays, so existing projects still build.
 - `EntityType` now accepts k8s kinds (`deployment`, `statefulset`, `daemonset`, `cronjob`, `ingress`, `pod`) and any other platform-validated type string. Known types still autocomplete.
 
 ### Removed
 
 - `ctx.cache`, `ctx.events`, `ctx.db`, `ctx.search`, `ctx.kv` and `ctx.notifications`, with their types, their mocks and the `adapters` option of `createMockCtx()`. Shoehorn never had them, so code that called them passed its tests and failed once published. Use `ctx.state` to keep values between runs. Take their scopes out of your manifest: Shoehorn 0.8.0 refuses a publish that asks for them.
+- The `addon` option of `createMockCtx()`. `ctx.addon` now comes from the manifest.
 - The README no longer lists the `full` tier. It gave an addon nothing that `scripted` doesn't.
+
+### Fixed
+
+- The README's walkthrough matches Shoehorn 0.8.0: publishing installs and loads the addon, settings and secrets have their real pages and commands, and the sync, log and secret calls are the ones that exist. Its tests are real ones for the walkthrough's code.
+- The package's repository links point at `shoehorn-dev/shoehorn-sdk`.
+- The types said a response body is parsed only when its `Content-Type` is `application/json`, and that a `timeout` over 30 seconds throws. A body is parsed whenever it is valid JSON, and a longer timeout is lowered to 30.
+- The example could delete every entity it had written when a run stopped in the last step of a pass. The next pass wrote them again as new ones.
 
 ## [0.2.0-beta.0] - 2026-04-12
 

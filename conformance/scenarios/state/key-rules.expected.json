@@ -1,0 +1,19 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "control": "threw: VALIDATION: ctx.state: a key can't hold control characters",
+    "deleteWithAnEmptyKey": "threw: VALIDATION: ctx.state: a key is required",
+    "empty": "threw: VALIDATION: ctx.state: a key is required",
+    "getWithoutAKey": "threw: VALIDATION: ctx.state: a key is required",
+    "longest": "stored",
+    "longestCountedInCharacters": "stored",
+    "missing": "threw: VALIDATION: ctx.state: a key is required",
+    "newline": "threw: VALIDATION: ctx.state: a key can't hold control characters",
+    "nullKey": "threw: VALIDATION: ctx.state: a key is required",
+    "number": "threw: VALIDATION: ctx.state: the key has to be a string",
+    "objectKey": "threw: VALIDATION: ctx.state: the key has to be a string",
+    "spacesAndSlashes": "stored",
+    "tooLong": "threw: VALIDATION: ctx.state: a key has at most 128 characters"
+  }
+}

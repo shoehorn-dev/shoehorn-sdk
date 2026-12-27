@@ -1,0 +1,19 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "again": {
+      "nested": {
+        "done": false,
+        "nothing": null
+      },
+      "page": 4,
+      "seen": [
+        "a",
+        "å"
+      ]
+    },
+    "pageRead": 4,
+    "setReturns": "undefined"
+  }
+}

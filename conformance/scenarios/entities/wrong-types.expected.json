@@ -1,0 +1,56 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "deleteNumber": "VALIDATION: ctx.entities.delete: id has to be a string, got number",
+    "descriptionBoolean": "VALIDATION: ctx.entities.upsert: description has to be a string, got boolean",
+    "getArray": "VALIDATION: ctx.entities.get: id has to be a string, got array",
+    "getBoolean": "VALIDATION: ctx.entities.get: id has to be a string, got boolean",
+    "getNumber": "VALIDATION: ctx.entities.get: id has to be a string, got number",
+    "getObject": "VALIDATION: ctx.entities.get: id has to be a string, got object",
+    "idNumber": "VALIDATION: ctx.entities.upsert: serviceId has to be a string, got number",
+    "linkNameObject": "VALIDATION: ctx.entities.upsert: a link's name has to be a string, got object",
+    "linkUrlNumber": "VALIDATION: ctx.entities.upsert: a link's url has to be a string, got number",
+    "linksText": "VALIDATION: ctx.entities.upsert: links has to be an array of objects, got string",
+    "linksWithText": "VALIDATION: ctx.entities.upsert: links has to be an array of objects, got string",
+    "listArray": "VALIDATION: ctx.entities.list: the filter has to be an object, got array",
+    "listLimitFraction": "VALIDATION: ctx.entities.list: limit has to be a whole number, got 1.5",
+    "listLimitText": "VALIDATION: ctx.entities.list: limit has to be a whole number, got string",
+    "listLimitTooLargeToCount": "VALIDATION: ctx.entities.list: limit has to be a whole number, got 1e+30",
+    "listNumber": "VALIDATION: ctx.entities.list: the filter has to be an object, got number",
+    "listOffsetBoolean": "VALIDATION: ctx.entities.list: offset has to be a whole number, got boolean",
+    "listOwnerObject": "VALIDATION: ctx.entities.list: owner has to be a string, got object",
+    "listText": "VALIDATION: ctx.entities.list: the filter has to be an object, got string",
+    "listTypeNumber": "VALIDATION: ctx.entities.list: type has to be a string, got number",
+    "nameNumber": "VALIDATION: ctx.entities.upsert: name has to be a string, got number",
+    "refusedInABatch": [
+      {
+        "code": "VALIDATION",
+        "error": "ctx.entities.upsertMany: the entity has to be an object, got string",
+        "index": 0,
+        "serviceId": ""
+      },
+      {
+        "code": "VALIDATION",
+        "error": "ctx.entities.upsertMany: name has to be a string, got number",
+        "index": 1,
+        "serviceId": "conformance:x"
+      },
+      {
+        "code": "VALIDATION",
+        "error": "ctx.entities.upsertMany: tags has to be an array of strings, got number",
+        "index": 2,
+        "serviceId": "conformance:x"
+      }
+    ],
+    "tagsText": "VALIDATION: ctx.entities.upsert: tags has to be an array of strings, got string",
+    "tagsWithANumber": "VALIDATION: ctx.entities.upsert: tags has to be an array of strings, got number",
+    "typeObject": "VALIDATION: ctx.entities.upsert: type has to be a string, got object",
+    "upsertArray": "VALIDATION: ctx.entities.upsert: the entity has to be an object, got array",
+    "upsertManyObject": "VALIDATION: upsertMany takes an array of entities",
+    "upsertManyText": "VALIDATION: upsertMany takes an array of entities",
+    "upsertNumber": "VALIDATION: ctx.entities.upsert: the entity has to be an object, got number",
+    "upsertText": "VALIDATION: ctx.entities.upsert: the entity has to be an object, got string",
+    "valueJsonCannotHold": "VALIDATION: ctx.entities.upsert: the entity can't be written as JSON"
+  }
+}

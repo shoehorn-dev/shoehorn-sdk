@@ -1,0 +1,20 @@
+{
+  "logs": [
+    [
+      "info",
+      "plain"
+    ],
+    [
+      "info",
+      "several 1 true null"
+    ],
+    [
+      "info",
+      "[object Object] x,y"
+    ]
+  ],
+  "requests": [],
+  "result": [
+    "log"
+  ]
+}

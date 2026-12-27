@@ -1,0 +1,48 @@
+{
+  "logs": [
+    [
+      "error",
+      "a text",
+      null
+    ],
+    [
+      "error",
+      "a list",
+      null
+    ],
+    [
+      "error",
+      "a number",
+      null
+    ],
+    [
+      "error",
+      "an error",
+      {
+        "message": "boom"
+      }
+    ],
+    [
+      "error",
+      "a coded error",
+      {
+        "code": "UPSTREAM",
+        "message": "no answer"
+      }
+    ],
+    [
+      "info",
+      "nothing"
+    ],
+    [
+      "info",
+      "null"
+    ],
+    [
+      "info",
+      "an empty object"
+    ]
+  ],
+  "requests": [],
+  "result": "logged"
+}

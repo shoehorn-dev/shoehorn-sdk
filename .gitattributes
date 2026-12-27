@@ -1,0 +1,4 @@
+# The conformance suite is a byte-for-byte copy from shoehorn-platform: LF on every machine.
+conformance/** text eol=lf
+# The manifest's schema is a copy from shoehorn-platform too.
+manifest.schema.json text eol=lf

@@ -1,0 +1,28 @@
+{
+  "logs": [
+    [
+      "error",
+      "fields that hold themselves",
+      null
+    ],
+    [
+      "warn",
+      "a BigInt in the fields",
+      null
+    ],
+    [
+      "info",
+      "a function for fields",
+      null
+    ],
+    [
+      "info",
+      "[a message that can't be shown as text]",
+      {
+        "kept": true
+      }
+    ]
+  ],
+  "requests": [],
+  "result": "logged"
+}

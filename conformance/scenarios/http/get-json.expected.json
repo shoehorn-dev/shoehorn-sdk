@@ -1,0 +1,39 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    }
+  ],
+  "result": {
+    "body": {
+      "items": [
+        {
+          "id": 1,
+          "name": "One"
+        },
+        {
+          "id": 2,
+          "name": "Two"
+        }
+      ],
+      "next": null
+    },
+    "headerNames": [
+      "content-type",
+      "retry-after",
+      "x-request-id"
+    ],
+    "keys": [
+      "body",
+      "headers",
+      "status"
+    ],
+    "oldSpelling": "5",
+    "retryAfter": "5",
+    "status": 200
+  }
+}

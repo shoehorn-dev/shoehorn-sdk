@@ -1,0 +1,30 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "nobody": {
+      "ids": [],
+      "total": 0
+    },
+    "ownerTheAddonWrote": "team-web",
+    "productionOfTeamWeb": {
+      "ids": [
+        "checkout-web"
+      ],
+      "total": 1
+    },
+    "teamPayments": {
+      "ids": [
+        "billing-lib",
+        "payments-api"
+      ],
+      "total": 2
+    },
+    "teamWeb": {
+      "ids": [
+        "checkout-web"
+      ],
+      "total": 1
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/moved"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/elsewhere"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/see-other"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/keep-method"
+    }
+  ],
+  "result": {
+    "followed": {
+      "body": {
+        "items": [
+          {
+            "id": 1,
+            "name": "One"
+          },
+          {
+            "id": 2,
+            "name": "Two"
+          }
+        ],
+        "next": null
+      },
+      "status": 200
+    },
+    "postBecomesGet": {
+      "body": {
+        "items": [
+          {
+            "id": 1,
+            "name": "One"
+          },
+          {
+            "id": 2,
+            "name": "Two"
+          }
+        ],
+        "next": null
+      },
+      "status": 200
+    },
+    "postKeptForAHostThatOnlyTakesGet": "PERMISSION_DENIED: redirect to https://files.example.com blocked: this addon's permissions.network doesn't allow POST there",
+    "toAHostThatIsNotListed": "PERMISSION_DENIED: redirect to https://other.example.org blocked: it isn't in this addon's permissions.network"
+  }
+}

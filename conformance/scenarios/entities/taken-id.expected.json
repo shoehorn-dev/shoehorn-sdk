@@ -1,0 +1,22 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "nameAfter": "Taken",
+    "remove": "threw: PERMISSION_DENIED: delete entity failed: entity \"conformance:taken\" is not owned by this addon and cannot be deleted",
+    "upsert": "threw: PERMISSION_DENIED: upsert entity failed: entity \"conformance:taken\" already exists from a different source and cannot be modified by this addon",
+    "upsertMany": {
+      "created": 1,
+      "failed": [
+        {
+          "code": "PERMISSION_DENIED",
+          "error": "upsert entity failed: entity \"conformance:taken\" already exists from a different source and cannot be modified by this addon",
+          "index": 0,
+          "serviceId": "conformance:taken"
+        }
+      ],
+      "unchanged": 0,
+      "updated": 0
+    }
+  }
+}

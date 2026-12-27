@@ -1,0 +1,39 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com:443/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://files.example.com/v1/report"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://files.example.com/v1"
+    }
+  ],
+  "result": {
+    "aPathThatOnlyStartsTheSame": "PERMISSION_DENIED: http request blocked: GET https://files.example.com/v10/report isn't allowed by this addon's permissions.network",
+    "backOutOfThePath": "PERMISSION_DENIED: http request blocked: GET https://files.example.com/v1/../v2/report isn't allowed by this addon's permissions.network",
+    "insideThePath": 200,
+    "methodNotListed": "PERMISSION_DENIED: http request blocked: DELETE https://api.example.com/items isn't allowed: this addon's permissions.network allows only GET, POST there",
+    "methodNotListedForThatHost": "PERMISSION_DENIED: http request blocked: POST https://files.example.com/v1/report isn't allowed: this addon's permissions.network allows only GET there",
+    "nameAndPassword": "VALIDATION: http request blocked: invalid request URL: a URL can't carry a user name or password",
+    "notAUrl": "PERMISSION_DENIED: http request blocked: GET items isn't allowed by this addon's permissions.network",
+    "otherHost": "PERMISSION_DENIED: http request blocked: GET https://other.example.org/items isn't allowed by this addon's permissions.network",
+    "otherPort": "PERMISSION_DENIED: http request blocked: GET https://api.example.com:8443/items isn't allowed by this addon's permissions.network",
+    "outsideThePath": "PERMISSION_DENIED: http request blocked: GET https://files.example.com/v2/report isn't allowed by this addon's permissions.network",
+    "plainHttp": "PERMISSION_DENIED: http request blocked: GET http://api.example.com/items isn't allowed by this addon's permissions.network",
+    "samePortWritten": 200,
+    "subdomain": "PERMISSION_DENIED: http request blocked: GET https://eu.api.example.com/items isn't allowed by this addon's permissions.network",
+    "thePathItself": 200
+  }
+}

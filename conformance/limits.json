@@ -1,0 +1,471 @@
+{
+  "about": "Every limit Shoehorn puts on an addon, and what happens at each. Shoehorn's tests hold each value to the code that enforces it. The SDK exports the values as LIMITS, and the docs page is drawn from this file.",
+  "groups": [
+    { "id": "time", "title": "Time" },
+    { "id": "memory", "title": "Memory and runs at once" },
+    { "id": "rate", "title": "Calls a minute" },
+    { "id": "http", "title": "Requests your addon sends" },
+    { "id": "routes", "title": "Calls to your addon" },
+    { "id": "entities", "title": "Entities" },
+    { "id": "state", "title": "State" },
+    { "id": "secrets", "title": "Secrets" },
+    { "id": "logs", "title": "Logs" },
+    { "id": "publish", "title": "Publishing" },
+    { "id": "runs", "title": "Syncs and their history" }
+  ],
+  "limits": [
+    {
+      "id": "routeSeconds", "group": "time", "source": "addons",
+      "label": "One route or webhook call",
+      "value": 5, "unit": "seconds",
+      "manifest": { "key": "limits.routeSeconds", "min": 1, "max": 30 },
+      "operator": { "setting": "addons.maxRouteSeconds", "default": 30 },
+      "whenHit": "Shoehorn stops the code where it is. `try` and `catch` don't see it, and nothing after it runs. A route's caller gets `502` with `reason: \"timed_out\"`. A webhook's sender gets `502`.",
+      "code": "ADDON_502"
+    },
+    {
+      "id": "requestSeconds", "group": "time", "source": "addons",
+      "label": "One API request, from arriving to the answer",
+      "value": 30, "unit": "seconds",
+      "whenHit": "The API ends every request after this long, whatever the addon's own limit. A call can wait for a free run slot first, and the wait counts. A run that had started is answered as timed out. A call still waiting answers `503` with the code `ADDON_BUSY`: send it again.",
+      "code": "ADDON_BUSY"
+    },
+    {
+      "id": "syncSeconds", "group": "time", "source": "addons",
+      "label": "One sync, scheduled or started by hand",
+      "value": 30, "unit": "seconds",
+      "whenHit": "The code is stopped the same way. The run is stored as failed with the reason `timed_out`. `limits.routeSeconds` doesn't change this."
+    },
+    {
+      "id": "syncWithWaitSeconds", "group": "time", "source": "addons",
+      "label": "One sync, its wait for a free run slot included",
+      "value": 40, "unit": "seconds",
+      "whenHit": "A sync cut short by this, or one that never got a slot, is stored as failed with no reason, and its error says how long it waited for room. It doesn't count toward switching the addon off."
+    },
+    {
+      "id": "syncAnswerSeconds", "group": "time", "source": "marketplace",
+      "label": "How long a sync started by hand keeps its caller waiting",
+      "value": 20, "unit": "seconds",
+      "whenHit": "The call answers `202` with `running: true`. The sync goes on and shows up in the addon's runs."
+    },
+    {
+      "id": "syncGapSeconds", "group": "time", "source": "marketplace",
+      "label": "Between the starts of two syncs of one addon",
+      "value": 45, "unit": "seconds",
+      "whenHit": "A sync started by hand answers `409` with the code `SYNC_TOO_SOON`. A scheduled sync that falls inside it is skipped. A sync started by hand at any other time doesn't take the next scheduled one away.",
+      "code": "SYNC_TOO_SOON"
+    },
+    {
+      "id": "scheduleGapMinutes", "group": "time", "source": "addons",
+      "label": "Between two scheduled syncs",
+      "value": 5, "unit": "minutes",
+      "whenHit": "Publishing refuses a schedule that runs more often, with `422`.",
+      "code": "VALIDATION_ERROR"
+    },
+    {
+      "id": "loadSeconds", "group": "time", "source": "addons",
+      "label": "Loading a bundle: its top-level code",
+      "value": 5, "unit": "seconds",
+      "whenHit": "The new version doesn't load. Publishing answers `loaded: false` with the reason, the version that ran before keeps running, and the addon's status is `error`. An addon whose route limit is longer gets that long to load. Publishing runs the code twice, to check it and to load it, and can take twice this long to answer."
+    },
+    {
+      "id": "httpRequestSeconds", "group": "time", "source": "addons",
+      "label": "One `ctx.http` request, redirects included",
+      "value": 30, "unit": "seconds",
+      "whenHit": "The call throws `UPSTREAM`. `options.timeout` sets a shorter time, in seconds. A longer one is lowered to this. The run's own limit still applies, and on a route it is usually the shorter one.",
+      "code": "UPSTREAM"
+    },
+    {
+      "id": "httpConnectSeconds", "group": "time", "source": "addons",
+      "label": "Connecting to the host of a `ctx.http` request",
+      "value": 10, "unit": "seconds",
+      "whenHit": "The call throws `UPSTREAM`.",
+      "code": "UPSTREAM"
+    },
+    {
+      "id": "httpTlsSeconds", "group": "time", "source": "addons",
+      "label": "The TLS handshake of a `ctx.http` request",
+      "value": 5, "unit": "seconds",
+      "whenHit": "The call throws `UPSTREAM`.",
+      "code": "UPSTREAM"
+    },
+    {
+      "id": "httpHeaderSeconds", "group": "time", "source": "addons",
+      "label": "Waiting for the answer to a `ctx.http` request to start",
+      "value": 15, "unit": "seconds",
+      "whenHit": "The call throws `UPSTREAM`, also when `options.timeout` allows more.",
+      "code": "UPSTREAM"
+    },
+
+    {
+      "id": "memoryMb", "group": "memory", "source": "addons",
+      "label": "Memory for one run",
+      "value": 64, "unit": "MB",
+      "manifest": { "key": "limits.memoryMb", "min": 32, "max": 512 },
+      "operator": { "setting": "addons.maxMemoryMb", "default": 128 },
+      "whenHit": "The engine throws an `InternalError` that says `out of memory`. Code that catches it can go on with what it holds. Uncaught, the run fails with the reason `threw`. When the answer to a `ctx` call is what doesn't fit, the call throws `RESPONSE_TOO_LARGE`."
+    },
+    {
+      "id": "memoryBudgetMb", "group": "memory", "source": "addons",
+      "label": "Memory all addon runs on one API pod reserve together, when the pod has no memory limit",
+      "value": 512, "unit": "MB",
+      "whenHit": "On a pod with a memory limit, which the Helm chart sets, addon runs get 45% of that limit and not this number. One addon's runs can reserve half of what there is. Both are at least the most one run may use (`addons.maxMemoryMb`), so that one run of that size fits: with a maximum over half of what addon runs share, one addon gets more than half. Each run reserves its whole memory limit before it starts, and a run without room waits for it."
+    },
+    {
+      "id": "runsAtOnce", "group": "memory", "source": "addons",
+      "label": "Addon runs at once on one API pod",
+      "value": 8, "unit": "count",
+      "whenHit": "The next run waits for a free slot. A pod that may use more than four CPUs gets two slots for each."
+    },
+    {
+      "id": "runsAtOnceForOneAddon", "group": "memory", "source": "addons",
+      "label": "Runs of one addon at once on one API pod",
+      "value": 4, "unit": "count",
+      "whenHit": "The addon's next call waits for one of its runs to end. While it waits it holds nothing another addon needs. A pod that may use more than four CPUs gets one for each."
+    },
+
+    {
+      "id": "httpPerMinute", "group": "rate", "source": "addons",
+      "label": "`ctx.http` requests a minute",
+      "value": 120, "unit": "count",
+      "manifest": { "key": "limits.httpPerMinute", "min": 1, "max": 3000 },
+      "operator": { "setting": "addons.maxHttpPerMinute", "default": 300 },
+      "whenHit": "A tenth of the minute's requests can go at once. After that a request waits for its turn. It throws `RATE_LIMITED` only when its turn would come after the run's time limit. A request Shoehorn refuses doesn't count.",
+      "code": "RATE_LIMITED"
+    },
+    {
+      "id": "entitiesPerMinute", "group": "rate", "source": "addons",
+      "label": "`ctx.entities` calls a minute",
+      "value": 1200, "unit": "count",
+      "whenHit": "A call waits for its turn, and throws `RATE_LIMITED` only when that would come after the run's time limit. `upsertMany` counts one call for each entity it creates or changes, and at least one.",
+      "code": "RATE_LIMITED"
+    },
+    {
+      "id": "entitiesAtOnce", "group": "rate", "source": "addons",
+      "label": "`ctx.entities` calls that can go at once",
+      "value": 200, "unit": "count",
+      "whenHit": "After these the calls go at the minute's pace."
+    },
+    {
+      "id": "statePerMinute", "group": "rate", "source": "addons",
+      "label": "`ctx.state` calls a minute",
+      "value": 1200, "unit": "count",
+      "whenHit": "A call waits for its turn, and throws `RATE_LIMITED` only when that would come after the run's time limit.",
+      "code": "RATE_LIMITED"
+    },
+    {
+      "id": "stateAtOnce", "group": "rate", "source": "addons",
+      "label": "`ctx.state` calls that can go at once",
+      "value": 200, "unit": "count",
+      "whenHit": "After these the calls go at the minute's pace."
+    },
+    {
+      "id": "secretsPerMinute", "group": "rate", "source": "addons",
+      "label": "`ctx.secrets` calls a minute",
+      "value": 1200, "unit": "count",
+      "whenHit": "A call waits for its turn, and throws `RATE_LIMITED` only when that would come after the run's time limit. Read a secret once in a run and keep it in a variable.",
+      "code": "RATE_LIMITED"
+    },
+    {
+      "id": "secretsAtOnce", "group": "rate", "source": "addons",
+      "label": "`ctx.secrets` calls that can go at once",
+      "value": 200, "unit": "count",
+      "whenHit": "After these the calls go at the minute's pace."
+    },
+
+    {
+      "id": "httpResponseBytes", "group": "http", "source": "addons",
+      "label": "The body of an answer to a `ctx.http` request",
+      "value": 1048576, "unit": "bytes",
+      "whenHit": "The call throws `RESPONSE_TOO_LARGE`. The body isn't cut: you get all of it or none. The same request throws again every time, so ask for less. A body under this size throws the same code when it doesn't fit in the run's memory once it is parsed, which a body of many small objects can do.",
+      "code": "RESPONSE_TOO_LARGE"
+    },
+    {
+      "id": "httpRequestBytes", "group": "http", "source": "addons",
+      "label": "The body of a `ctx.http` request",
+      "value": 5242880, "unit": "bytes",
+      "whenHit": "The call throws `VALIDATION` and nothing is sent.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "httpRequestsPerCall", "group": "http", "source": "addons",
+      "label": "Requests one `ctx.http` call can become: the first and its redirects",
+      "value": 5, "unit": "count",
+      "whenHit": "The call throws `UPSTREAM`. Every redirect has to be allowed by `permissions.network` too, or the call throws `PERMISSION_DENIED`.",
+      "code": "UPSTREAM"
+    },
+
+    {
+      "id": "routeBodyBytes", "group": "routes", "source": "addons",
+      "label": "The body of a call to a route",
+      "value": 1048576, "unit": "bytes",
+      "whenHit": "The caller gets `413` with the code `ADDON_413`, and the addon doesn't run.",
+      "code": "ADDON_413"
+    },
+    {
+      "id": "webhookBodyBytes", "group": "routes", "source": "addons",
+      "label": "The body of a webhook delivery",
+      "value": 1048576, "unit": "bytes",
+      "whenHit": "The sender gets `413` with the code `ADDON_413`, and the addon doesn't run.",
+      "code": "ADDON_413"
+    },
+    {
+      "id": "routeAnswerHeaders", "group": "routes", "source": "addons",
+      "label": "Headers on a route's answer",
+      "value": 20, "unit": "count",
+      "whenHit": "The rest are left out, without an error. Only `retry-after`, `content-language` and names that start with `x-addon-` are sent at all."
+    },
+    {
+      "id": "routeAnswerHeaderNameBytes", "group": "routes", "source": "addons",
+      "label": "The name of a header on a route's answer",
+      "value": 64, "unit": "bytes",
+      "whenHit": "The header is left out, without an error."
+    },
+    {
+      "id": "routeAnswerHeaderValueBytes", "group": "routes", "source": "addons",
+      "label": "The value of a header on a route's answer",
+      "value": 1024, "unit": "bytes",
+      "whenHit": "The header is left out, without an error."
+    },
+
+    {
+      "id": "entityBatch", "group": "entities", "source": "addons",
+      "label": "Entities in one `upsertMany`",
+      "value": 100, "unit": "count",
+      "whenHit": "The whole call throws `VALIDATION` and nothing is written.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "entityListDefault", "group": "entities", "source": "addons",
+      "label": "Entities `list` returns when you set no limit",
+      "value": 50, "unit": "count",
+      "whenHit": "Ask for the next page with `offset`."
+    },
+    {
+      "id": "entityListMax", "group": "entities", "source": "addons",
+      "label": "Entities one `list` call can return",
+      "value": 100, "unit": "count",
+      "whenHit": "A larger `limit` is lowered to this, without an error."
+    },
+    {
+      "id": "entityIdLength", "group": "entities", "source": "addons",
+      "label": "An entity's `serviceId`",
+      "value": 200, "unit": "characters",
+      "whenHit": "`upsert` throws `VALIDATION`. In `upsertMany` that entity comes back in `failed` and the others are written. The id also has to start with the addon's slug and a colon.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "entityNameBytes", "group": "entities", "source": "addons",
+      "label": "An entity's name",
+      "value": 255, "unit": "bytes",
+      "whenHit": "`upsert` throws `VALIDATION`. In `upsertMany` that entity comes back in `failed` and the others are written.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "entityDescriptionBytes", "group": "entities", "source": "addons",
+      "label": "An entity's description",
+      "value": 4096, "unit": "bytes",
+      "whenHit": "`upsert` throws `VALIDATION`. In `upsertMany` that entity comes back in `failed` and the others are written.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "entityLabelLength", "group": "entities", "source": "addons",
+      "label": "An entity's tier, and its lifecycle",
+      "value": 50, "unit": "characters",
+      "whenHit": "`upsert` throws `VALIDATION`. In `upsertMany` that entity comes back in `failed` and the others are written.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "entityOwnerLength", "group": "entities", "source": "addons",
+      "label": "An entity's owner",
+      "value": 255, "unit": "characters",
+      "whenHit": "`upsert` throws `VALIDATION`. In `upsertMany` that entity comes back in `failed` and the others are written.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "entityTags", "group": "entities", "source": "addons",
+      "label": "Tags on one entity",
+      "value": 50, "unit": "count",
+      "whenHit": "`upsert` throws `VALIDATION`. In `upsertMany` that entity comes back in `failed` and the others are written. A tag can't be empty or hold a comma.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "entityLinks", "group": "entities", "source": "addons",
+      "label": "Links on one entity",
+      "value": 20, "unit": "count",
+      "whenHit": "`upsert` throws `VALIDATION`. In `upsertMany` that entity comes back in `failed` and the others are written. A link's URL starts with `http://` or `https://`.",
+      "code": "VALIDATION"
+    },
+
+    {
+      "id": "stateKeys", "group": "state", "source": "addons",
+      "label": "State keys one installation keeps",
+      "value": 100, "unit": "count",
+      "whenHit": "`set` with a new key throws `VALIDATION`. Writing over a key you already have still works.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "stateKeyLength", "group": "state", "source": "addons",
+      "label": "A state key",
+      "value": 128, "unit": "characters",
+      "whenHit": "The call throws `VALIDATION`. A key can't be empty or hold control characters.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "stateValueBytes", "group": "state", "source": "addons",
+      "label": "A state value, as JSON",
+      "value": 65536, "unit": "bytes",
+      "whenHit": "`set` throws `VALIDATION` and the old value stays.",
+      "code": "VALIDATION"
+    },
+
+    {
+      "id": "secretKeyBytes", "group": "secrets", "source": "addons",
+      "label": "A secret's key",
+      "value": 128, "unit": "bytes",
+      "whenHit": "`ctx.secrets.get` throws `VALIDATION`. A key can't hold control characters, a slash, a backslash or two dots in a row.",
+      "code": "VALIDATION"
+    },
+
+    {
+      "id": "logLinesPerRun", "group": "logs", "source": "addons",
+      "label": "Log lines from one run",
+      "value": 1000, "unit": "count",
+      "whenHit": "The rest are dropped. One warning in the addon's log says how many. Logging never throws."
+    },
+    {
+      "id": "logBytesPerRun", "group": "logs", "source": "addons",
+      "label": "Log text from one run",
+      "value": 1048576, "unit": "bytes",
+      "whenHit": "The rest is dropped, and one warning in the addon's log says how many lines."
+    },
+    {
+      "id": "logLinesPerSecond", "group": "logs", "source": "addons",
+      "label": "Log lines a second, over all of the addon's runs",
+      "value": 50, "unit": "count",
+      "whenHit": "Lines over the pace are dropped, with a warning that says how many."
+    },
+    {
+      "id": "logLinesAtOnce", "group": "logs", "source": "addons",
+      "label": "Log lines an addon can write at once before the pace of a second applies",
+      "value": 500, "unit": "count",
+      "whenHit": "A run that logs in a tight loop reaches this before the limit for one run."
+    },
+    {
+      "id": "logMessageBytes", "group": "logs", "source": "addons",
+      "label": "One log message",
+      "value": 4096, "unit": "bytes",
+      "whenHit": "The message is cut there and ends with `...[truncated]`."
+    },
+    {
+      "id": "logFields", "group": "logs", "source": "addons",
+      "label": "Fields on one log line",
+      "value": 20, "unit": "count",
+      "whenHit": "The rest are left out. Fields that can't be written as JSON, such as an object that holds itself or a BigInt, are left out too. The line is logged without them."
+    },
+    {
+      "id": "logFieldKeyBytes", "group": "logs", "source": "addons",
+      "label": "The name of a log field",
+      "value": 64, "unit": "bytes",
+      "whenHit": "The field is left out."
+    },
+    {
+      "id": "logFieldValueBytes", "group": "logs", "source": "addons",
+      "label": "The value of a log field",
+      "value": 1024, "unit": "bytes",
+      "whenHit": "The value is cut there."
+    },
+    {
+      "id": "logFieldsBytes", "group": "logs", "source": "addons",
+      "label": "All fields of one log line together",
+      "value": 8192, "unit": "bytes",
+      "whenHit": "Fields past that are left out."
+    },
+    {
+      "id": "consoleBytesPerRun", "group": "logs", "source": "addons",
+      "label": "`console` output from one run",
+      "value": 65536, "unit": "bytes",
+      "whenHit": "The rest is dropped, with one line that says the limit was reached. Use `ctx.log` for anything you want to keep. A `console` line also counts toward the run's log lines and the addon's lines a second, like one written with `ctx.log`."
+    },
+    {
+      "id": "consoleLineBytes", "group": "logs", "source": "addons",
+      "label": "One `console` line",
+      "value": 4096, "unit": "bytes",
+      "whenHit": "The line is cut there."
+    },
+    {
+      "id": "logEntriesKept", "group": "logs", "source": "addons",
+      "label": "Log entries Shoehorn keeps for one addon",
+      "value": 100, "unit": "count",
+      "whenHit": "The oldest goes when a new one comes. The log lives in the API pod's memory: it is empty again after the addon is loaded or the API restarts."
+    },
+
+    {
+      "id": "bundleBytes", "group": "publish", "source": "marketplace",
+      "label": "The backend bundle",
+      "value": 2097152, "unit": "bytes",
+      "whenHit": "Publishing answers `413` with the code `BUNDLE_TOO_LARGE`.",
+      "code": "BUNDLE_TOO_LARGE"
+    },
+    {
+      "id": "publishRequestBytes", "group": "publish", "source": "marketplace",
+      "label": "The whole publish request: manifest and bundle",
+      "value": 3145728, "unit": "bytes",
+      "whenHit": "Publishing answers `413` with the code `REQUEST_TOO_LARGE`.",
+      "code": "REQUEST_TOO_LARGE"
+    },
+    {
+      "id": "manifestImportBytes", "group": "publish", "source": "marketplace",
+      "label": "A manifest sent on its own",
+      "value": 1048576, "unit": "bytes",
+      "whenHit": "The import answers `413` with the code `REQUEST_TOO_LARGE`.",
+      "code": "REQUEST_TOO_LARGE"
+    },
+    {
+      "id": "manifestProblems", "group": "publish", "source": "marketplace",
+      "label": "Problems listed for a manifest that doesn't pass",
+      "value": 50, "unit": "count",
+      "whenHit": "The answer says how many there are in all."
+    },
+    {
+      "id": "slugMinLength", "group": "publish", "source": "addons",
+      "label": "The shortest slug",
+      "value": 3, "unit": "characters",
+      "whenHit": "Publishing answers `422`. A slug is lowercase letters, digits and hyphens. It starts with a letter and doesn't end with a hyphen.",
+      "code": "VALIDATION_ERROR"
+    },
+    {
+      "id": "slugMaxLength", "group": "publish", "source": "addons",
+      "label": "The longest slug",
+      "value": 64, "unit": "characters",
+      "whenHit": "Publishing answers `422`.",
+      "code": "VALIDATION_ERROR"
+    },
+
+    {
+      "id": "failedSyncsToSwitchOff", "group": "runs", "source": "addons",
+      "label": "Scheduled syncs in a row that threw, timed out or crashed",
+      "value": 5, "unit": "count",
+      "whenHit": "Shoehorn switches the addon off. Its schedule stops, and its routes, webhook and syncs answer `409` with the code `ADDON_SWITCHED_OFF`. It stays off until you enable it, reload it, save its config or publish it again. A sync started by hand, a route call and a sync that reports its own failure don't count. Neither does a sync that failed through Shoehorn's own fault: one that let an `INTERNAL` error through, or one that is stored with no reason. Any sync that ends well starts the count again.",
+      "code": "ADDON_SWITCHED_OFF"
+    },
+    {
+      "id": "runsKept", "group": "runs", "source": "addons",
+      "label": "Runs kept for one addon",
+      "value": 50, "unit": "count",
+      "whenHit": "The oldest goes when a new one is stored. Only syncs are stored as runs."
+    },
+    {
+      "id": "runsListed", "group": "runs", "source": "marketplace",
+      "label": "Runs the runs list returns when you set no limit",
+      "value": 20, "unit": "count",
+      "whenHit": "Ask for more with `limit`, up to all that are kept."
+    },
+    {
+      "id": "runTextBytes", "group": "runs", "source": "addons",
+      "label": "A run's stored message, and its error",
+      "value": 2048, "unit": "bytes",
+      "whenHit": "The text is cut there."
+    }
+  ]
+}

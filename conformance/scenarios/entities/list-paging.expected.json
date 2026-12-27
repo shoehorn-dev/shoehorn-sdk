@@ -1,0 +1,42 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "defaultLimit": {
+      "count": 50,
+      "total": 101
+    },
+    "lastPage": {
+      "count": 6,
+      "total": 101
+    },
+    "limitOf10": {
+      "count": 10,
+      "total": 101
+    },
+    "limitOfZero": {
+      "count": 50,
+      "total": 101
+    },
+    "limitOverTheMost": {
+      "count": 100,
+      "total": 101
+    },
+    "negativeLimit": {
+      "count": 50,
+      "total": 101
+    },
+    "negativeOffset": {
+      "count": 10,
+      "total": 101
+    },
+    "pastTheEnd": {
+      "count": 0,
+      "total": 101
+    },
+    "secondPage": {
+      "count": 10,
+      "total": 101
+    }
+  }
+}

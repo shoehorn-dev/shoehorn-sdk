@@ -1,0 +1,32 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "descriptionTooLong": "VALIDATION: entity description exceeds maximum length of 4096",
+    "emptyTag": "VALIDATION: entity tag[1] cannot be empty or whitespace-only",
+    "idInUpperCase": "VALIDATION: entity serviceId \"conformance:Item-1\" can only hold lowercase letters, digits, hyphens and colons",
+    "idOfAnotherAddon": "VALIDATION: entity serviceId \"jira-sync:item-1\" must start with \"conformance:\", as in \"conformance:item-1\"",
+    "idTooLong": "VALIDATION: entity serviceId is longer than 200 characters",
+    "idWithASpace": "VALIDATION: entity serviceId \"conformance:item 1\" can only hold lowercase letters, digits, hyphens and colons",
+    "idWithAnUnderscore": "VALIDATION: entity serviceId \"conformance:item_1\" can only hold lowercase letters, digits, hyphens and colons",
+    "idWithOnlyTheSlug": "VALIDATION: entity serviceId \"conformance:\" must start with \"conformance:\", as in \"conformance:item-1\"",
+    "idWithoutTheSlug": "VALIDATION: entity serviceId \"item-1\" must start with \"conformance:\", as in \"conformance:item-1\"",
+    "kubernetesKind": "VALIDATION: invalid entity type: \"deployment\"",
+    "lifecycleTooLong": "VALIDATION: entity lifecycle exceeds maximum length of 50",
+    "linkThatIsNotHttp": "VALIDATION: entity link[0] URL must use http or https scheme",
+    "nameTooLong": "VALIDATION: entity name exceeds maximum length of 255",
+    "noId": "VALIDATION: entity serviceId is required",
+    "noName": "VALIDATION: entity name is required",
+    "noType": "VALIDATION: entity type is required",
+    "nothing": "VALIDATION: entity data is required for upsert",
+    "nulInTheName": "VALIDATION: entity text can't hold the character U+0000",
+    "nullEntity": "VALIDATION: entity data is required for upsert",
+    "ownerTooLong": "VALIDATION: entity owner exceeds maximum length of 255",
+    "tagWithAComma": "VALIDATION: entity tag[0] cannot contain a comma: \"a,b\"",
+    "team": "VALIDATION: addons can't write team entities; teams come from your identity provider or Admin > People & Access > Teams",
+    "teamInCapitals": "VALIDATION: addons can't write team entities; teams come from your identity provider or Admin > People & Access > Teams",
+    "tierTooLong": "VALIDATION: entity tier exceeds maximum length of 50",
+    "tooManyLinks": "VALIDATION: entity cannot have more than 20 links",
+    "tooManyTags": "VALIDATION: entity cannot have more than 50 tags"
+  }
+}

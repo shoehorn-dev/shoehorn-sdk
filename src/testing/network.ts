@@ -1,0 +1,177 @@
+import { hostError } from './host-error.js';
+
+// How Shoehorn decides which URLs an addon may call. The platform's half is internal/addonnet.
+
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+
+/** One entry of `permissions.network`: where the addon may go, and with which methods. */
+export interface NetworkGrant {
+  host: string;
+  /** Empty means 443. */
+  port: string;
+  /** `/*`, `/api/*` or an exact path. */
+  path: string;
+  /** In the order GET, POST, PUT, PATCH, DELETE. `null` means all of them. */
+  methods: string[] | null;
+}
+
+interface Target {
+  scheme: string;
+  host: string;
+  port: string;
+  path: string;
+  hasUser: boolean;
+  /** The URL without its query and fragment, for messages. */
+  display: string;
+  origin: string;
+}
+
+function readUrl(raw: string): Target {
+  const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(raw);
+  const rest = scheme ? raw.slice(scheme[0].length) : raw;
+  const end = rest.search(/[?#]/);
+  const beforeQuery = end < 0 ? rest : rest.slice(0, end);
+  let authority = '';
+  let path = beforeQuery;
+  if (beforeQuery.startsWith('//')) {
+    const slash = beforeQuery.indexOf('/', 2);
+    authority = slash < 0 ? beforeQuery.slice(2) : beforeQuery.slice(2, slash);
+    path = slash < 0 ? '' : beforeQuery.slice(slash);
+  }
+  const at = authority.lastIndexOf('@');
+  const hostPort = authority.slice(at + 1);
+  const port = /:(\d*)$/.exec(hostPort);
+  const name = scheme ? scheme[1].toLowerCase() : '';
+  return {
+    scheme: name,
+    host: (port ? hostPort.slice(0, port.index) : hostPort).toLowerCase(),
+    port: port ? port[1] : '',
+    path,
+    hasUser: at !== -1,
+    display: (scheme ? `${name}:` : '') + beforeQuery,
+    origin: `${name}://${hostPort}`,
+  };
+}
+
+/** The path with escapes read and `.` and `..` resolved, which is what a pattern is held against. */
+function cleanPath(path: string): string {
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    // Not valid escapes: compare it as written.
+  }
+  const parts: string[] = [];
+  for (const part of decoded.split('/')) {
+    if (part === '..') parts.pop();
+    else if (part !== '' && part !== '.') parts.push(part);
+  }
+  return `/${parts.join('/')}`;
+}
+
+function matches(grant: NetworkGrant, target: Target): boolean {
+  if (target.scheme !== 'https') return false;
+  if (grant.host.startsWith('*.')) {
+    if (!target.host.endsWith(grant.host.slice(1))) return false;
+  } else if (target.host !== grant.host) {
+    return false;
+  }
+  if ((grant.port || '443') !== (target.port || '443')) return false;
+  if (grant.path === '/*') return true;
+  const path = cleanPath(target.path);
+  if (grant.path.endsWith('/*')) {
+    const prefix = grant.path.slice(0, -2);
+    return path === prefix || path.startsWith(`${prefix}/`);
+  }
+  return path === cleanPath(grant.path);
+}
+
+/** The methods every matching grant allows together, `null` for all, and whether any matched. */
+function methodsFor(grants: NetworkGrant[], target: Target): { matched: boolean; allowed: string[] | null } {
+  const allowed = new Set<string>();
+  let matched = false;
+  for (const grant of grants) {
+    if (!matches(grant, target)) continue;
+    if (grant.methods === null) return { matched: true, allowed: null };
+    matched = true;
+    for (const method of grant.methods) allowed.add(method);
+  }
+  return { matched, allowed: METHODS.filter(method => allowed.has(method)) };
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+/**
+ * Reads `permissions.network`: URL strings, or `{ url, methods }` objects. Entries for the same
+ * pattern count together. An entry Shoehorn drops when it loads the addon (anything that isn't
+ * `https://`) is dropped here too.
+ */
+export function parseGrants(network: unknown): NetworkGrant[] {
+  const byPattern = new Map<string, { all: boolean; methods: Set<string> }>();
+  for (const entry of Array.isArray(network) ? network : []) {
+    const fields = (entry ?? {}) as { url?: unknown; methods?: unknown };
+    const url = isText(entry) ? entry : fields.url;
+    if (!isText(url) || url.trim() === '') continue;
+    const listed = isText(entry) || !Array.isArray(fields.methods) ? [] : fields.methods;
+    const methods = listed.filter(isText).map(method => method.trim().toUpperCase()).filter(method => method !== '');
+    const merged = byPattern.get(url.trim()) ?? { all: false, methods: new Set<string>() };
+    if (methods.length === 0) merged.all = true;
+    for (const method of methods) merged.methods.add(method);
+    byPattern.set(url.trim(), merged);
+  }
+
+  const grants: NetworkGrant[] = [];
+  for (const [pattern, merged] of byPattern) {
+    const target = readUrl(pattern);
+    if (target.scheme !== 'https' || target.host === '' || target.hasUser) continue;
+    const methods = METHODS.filter(method => merged.methods.has(method));
+    grants.push({
+      host: target.host,
+      port: target.port,
+      path: target.path === '' ? '/*' : target.path,
+      methods: merged.all || methods.length === METHODS.length ? null : methods,
+    });
+  }
+  return grants;
+}
+
+/** Refuses a request the addon's `permissions.network` doesn't allow. */
+export function checkRequest(grants: NetworkGrant[], method: string, url: string): void {
+  const target = readUrl(url);
+  if (/[^\u0000-\u007f]/.test(target.host)) {
+    throw hostError('VALIDATION', 'http request blocked: invalid request URL: non-ASCII character in hostname');
+  }
+  if (target.hasUser) {
+    throw hostError('VALIDATION', "http request blocked: invalid request URL: a URL can't carry a user name or password");
+  }
+  const { matched, allowed } = methodsFor(grants, target);
+  if (!matched) {
+    throw hostError('PERMISSION_DENIED', `http request blocked: ${method} ${target.display} isn't allowed by this addon's permissions.network`);
+  }
+  if (allowed !== null && !allowed.includes(method)) {
+    throw hostError(
+      'PERMISSION_DENIED',
+      `http request blocked: ${method} ${target.display} isn't allowed: this addon's permissions.network allows only ${allowed.join(', ')} there`,
+    );
+  }
+}
+
+/** Refuses a redirect hop the addon's `permissions.network` doesn't allow, with the hop's own method. */
+export function checkRedirect(grants: NetworkGrant[], method: string, url: string): void {
+  const target = readUrl(url);
+  const refused = /[^\u0000-\u007f]/.test(target.host) || target.hasUser;
+  const { matched, allowed } = refused ? { matched: false, allowed: null } : methodsFor(grants, target);
+  if (!matched) throw hostError('PERMISSION_DENIED', `redirect to ${target.origin} blocked: it isn't in this addon's permissions.network`);
+  if (allowed !== null && !allowed.includes(method)) {
+    throw hostError('PERMISSION_DENIED', `redirect to ${target.origin} blocked: this addon's permissions.network doesn't allow ${method} there`);
+  }
+}
+
+/** Whether a redirect from one URL to another stays with the same host or goes to one of its subdomains. */
+export function staysWithHost(from: string, to: string): boolean {
+  const first = readUrl(from).host;
+  const next = readUrl(to).host;
+  return next === first || next.endsWith(`.${first}`);
+}

@@ -1,0 +1,35 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/fails/timeout"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/fails/dns"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/fails/connection"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/broken"
+    }
+  ],
+  "result": {
+    "aStatusIsAnAnswer": 500,
+    "connection": "UPSTREAM: http request failed",
+    "nameWithoutAnAddress": "UPSTREAM: dns resolution failed",
+    "timeout": "UPSTREAM: request timed out"
+  }
+}

@@ -2,15 +2,16 @@
  * Backend types for Shoehorn addons running in the QuickJS sandbox.
  *
  * These types describe the `ctx` global available to addon backend code.
- * The QuickJS sandbox is hosted by a Go 1.26.1 process; all host-bridge
- * calls (HTTP, entity CRUD, logging, etc.) are **synchronous** from the
- * addon's perspective because the QuickJS host bridge blocks until the
- * Go side returns.
+ * The sandbox runs inside Shoehorn. Every `ctx` call (HTTP, entities,
+ * logging and the rest) is **synchronous** from the addon's side: it
+ * returns when Shoehorn has the answer.
  *
  * Source of truth: `shoehorn/internal/addons/host_bridge.go` (`injectHostCtx`)
  *
  * @packageDocumentation
  */
+
+import type { AddonErrorCode } from './errors.js';
 
 // ---------------------------------------------------------------------------
 // Entity types
@@ -81,7 +82,10 @@ export interface AddonEntity {
   lifecycle?: string;
   /** Free-text description of the entity. */
   description?: string;
-  /** Owning team or individual identifier. */
+  /**
+   * Owning team or individual identifier. On an entity an addon writes this is a label:
+   * Shoehorn stores it and doesn't list the entity under that owner.
+   */
   owner?: string;
   /** Arbitrary tags for discovery and filtering. */
   tags?: string[];
@@ -93,7 +97,13 @@ export interface AddonEntity {
   updatedAt: string;
 }
 
-/** An entity as an addon writes it: Shoehorn sets the timestamps. */
+/**
+ * An entity as an addon writes it: Shoehorn sets the timestamps.
+ *
+ * Limits: `serviceId` up to 200 characters, `name` up to 255 bytes, `description` up to 4,096 bytes,
+ * `tier` and `lifecycle` up to 50 characters, and at most 50 tags and 20 links. `LIMITS` has every
+ * number.
+ */
 export type AddonEntityInput = Omit<AddonEntity, 'type' | 'createdAt' | 'updatedAt'> & {
   /** Classification of this entity. */
   type: WritableEntityType;
@@ -125,6 +135,9 @@ export interface EntityLink {
  *
  * All fields are optional. When omitted the platform applies its own defaults.
  *
+ * Limits: `limit` is 50 when you leave it out and 100 at most. A larger one is lowered, without
+ * an error. Ask for the next page with `offset`.
+ *
  * @example
  * ```ts
  * const result = ctx.entities.list({ type: "service", limit: 50 });
@@ -139,7 +152,10 @@ export interface EntityListFilter {
   type?: EntityType;
   /** Filter by lifecycle stage (exact match). */
   lifecycle?: string;
-  /** Filter by owner identifier (exact match). */
+  /**
+   * Filter by owner identifier (exact match). Finds entities whose owner comes from somewhere
+   * else, such as an entity file. An owner an addon wrote doesn't match.
+   */
   owner?: string;
   /** Maximum number of entities to return. */
   limit?: number;
@@ -164,6 +180,10 @@ export interface EntityListResult {
 /**
  * Options for {@link AddonHttp.request}.
  *
+ * Limits: `timeout` is in seconds, 30 at most and 30 when you leave it out. A longer one is
+ * lowered to 30 and the request still goes out. A `body` can be 5 MB. A larger one throws
+ * `VALIDATION` and nothing is sent.
+ *
  * @example
  * ```ts
  * const opts: HttpRequestOptions = {
@@ -174,15 +194,16 @@ export interface EntityListResult {
  * ```
  */
 export interface HttpRequestOptions {
-  /** Request body as a string. Callers should `JSON.stringify()` objects. */
+  /** Request body as a string. An object throws: pass it through `JSON.stringify()` first. */
   body?: string;
-  /** HTTP headers to include in the request. */
-  headers?: Record<string, string>;
   /**
-   * Request timeout in seconds.
-   *
-   * The Go host enforces a hard ceiling of **30 seconds**; values above 30
-   * are clamped silently.
+   * Request headers. Numbers and booleans are sent as text, and a header set to `undefined` is left
+   * out. Any other value throws, `null` included.
+   */
+  headers?: Record<string, string | number | boolean | undefined>;
+  /**
+   * Request timeout in seconds, fractions included. The default and the most is 30, and 0 or less
+   * means the default. The run's own time limit can end the request sooner.
    */
   timeout?: number;
 }
@@ -190,8 +211,13 @@ export interface HttpRequestOptions {
 /**
  * Response returned by {@link AddonHttp.request}.
  *
- * The `body` is automatically JSON-parsed by the host bridge when the
- * response `Content-Type` is `application/json`; otherwise it is a raw string.
+ * The `body` is parsed whenever it is valid JSON, whatever the response's `Content-Type` says:
+ * a `text/plain` answer of `12345` arrives as a number. Anything else arrives as a string.
+ *
+ * Limits: a body over 1 MB makes the request throw `RESPONSE_TOO_LARGE`. So does a smaller one
+ * that doesn't fit in the run's memory once it is parsed, which a body of many small objects can
+ * do. It isn't cut, and the same request throws again every time. When a page of results can be
+ * that large, catch the code and ask for fewer at a time.
  *
  * @typeParam T - Expected shape of the response body (defaults to `unknown`).
  */
@@ -214,9 +240,16 @@ export interface HttpResponse<T = unknown> {
 /**
  * Structured logger available as `ctx.log`.
  *
- * Backed by the Go 1.26.1 host bridge's `slog`-based logger. Each method
- * accepts an optional `fields` parameter for structured key-value data that
- * is merged into the log entry.
+ * Each method takes an optional `fields` object that is kept with the line: in the addon's own
+ * log, which `shoehorn addon logs` shows, and in Shoehorn's log.
+ *
+ * Limits: a run can write 1,000 lines and 1 MB of log, and what comes after is dropped with one
+ * warning that says how many. A message is cut at 4,096 bytes. A line keeps up to 20 fields.
+ * Logging never throws: fields that can't be written as JSON, such as an object that holds itself
+ * or a BigInt, are left out, and the line is logged without them. So is anything that isn't an
+ * object, such as text or a list; the addon's log marks such a line. An `Error` passed as the
+ * fields keeps its `message` and `code`. `console.log` lines count toward the same limits.
+ * `LIMITS` has every number.
  *
  * @example
  * ```ts
@@ -244,8 +277,8 @@ export interface AddonLogger {
    */
   error(message: string, fields?: Record<string, unknown>): void;
   /**
-   * Log a debug-level message. Only emitted when the addon's log level
-   * is set to `debug` in the platform configuration.
+   * Log a debug-level message. It is always in the addon's own log. Shoehorn's log has it only
+   * when Shoehorn itself logs at debug level.
    * @param message - Human-readable log message.
    * @param fields  - Optional structured key-value pairs attached to the log entry.
    */
@@ -283,6 +316,10 @@ export interface AddonConfig {
  * **Important:** All calls are synchronous by design. The QuickJS host bridge
  * blocks the JavaScript thread until the Go HTTP client returns a response
  * (or the timeout expires).
+ *
+ * Limits: 120 requests a minute unless the manifest's `limits.httpPerMinute` asks for more. A
+ * request over the pace waits for its turn, and throws `RATE_LIMITED` only when that would come
+ * after the run's time limit. One call follows up to 4 redirects. `LIMITS` has every number.
  */
 export interface AddonHttp {
   /**
@@ -299,7 +336,9 @@ export interface AddonHttp {
    * @returns The HTTP response including status, parsed body, and headers.
    * @throws Will throw if the URL or method isn't in the manifest's
    *         `permissions.network`, if a redirect leads somewhere it isn't, or if
-   *         the request exceeds the timeout.
+   *         the request exceeds the timeout. From Shoehorn 0.8.0 also for an
+   *         option it can't use, and then nothing is sent. Before, the request
+   *         went out without its body and headers.
    *
    * @example
    * ```ts
@@ -317,6 +356,10 @@ export interface AddonHttp {
  * Entity CRUD interface available as `ctx.entities`.
  *
  * Requires the `entities` permission scope to be declared in the addon manifest.
+ *
+ * Limits: 1,200 calls a minute, where a call over the pace waits for its turn. `upsertMany` takes
+ * 100 entities and counts one call for each entity it creates or changes. `LIMITS` has every
+ * number.
  */
 export interface AddonEntities {
   /**
@@ -376,6 +419,8 @@ export interface AddonEntities {
    *
    * An entity that can't be written doesn't stop the others: it's listed in `failed` with its
    * place in the array and the reason. Entities that already have these values are left alone.
+   * When Shoehorn itself fails partway, the entities it didn't get to are listed with the code
+   * `INTERNAL`. Sending them again is safe.
    *
    * @param entities - At most 100 entities, each `serviceId` once.
    * @throws When nothing could be written, for example without `entities:write` or with more than 100.
@@ -407,8 +452,12 @@ export interface AddonEntities {
 /**
  * Secret storage available as `ctx.secrets`.
  *
- * Secrets are configured in the platform UI and injected read-only into the
- * addon sandbox. Addons cannot create or modify secrets at runtime.
+ * The people who manage the addon set its secrets in Shoehorn. A read fetches the value from
+ * Shoehorn, so a run sees a secret that was just changed. An addon can't create or change one.
+ *
+ * Limits: a key is up to 128 bytes, with no slash, backslash or two dots in a row. From Shoehorn
+ * 0.8.0 an addon gets 1,200 reads a minute, 200 of them at once: read a secret once in a run and
+ * keep it in a variable.
  */
 export interface AddonSecrets {
   /**
@@ -420,7 +469,7 @@ export interface AddonSecrets {
    * @param key - The secret key as declared in the manifest.
    * @returns The secret value, or an empty string (`""`) if it isn't set.
    * @throws Without the `secrets:read` scope, and for a key that is empty, is longer than 128
-   *         characters or holds a slash, `..` or a control character.
+   *         bytes or holds a slash, `..` or a control character.
    *
    * @example
    * ```ts
@@ -452,12 +501,25 @@ export interface AddonSecrets {
  * Provides read-only information about the currently executing addon.
  */
 export interface AddonMetadata {
-  /** Unique addon identifier (matches the manifest `id` field). */
+  /** The addon's slug: `metadata.slug` in the manifest. */
   id: string;
   /** `metadata.version` from the manifest. Empty before Shoehorn 0.8.0. */
   version: string;
   /** `addon.tier` from the manifest, as in `"scripted"`. Empty before Shoehorn 0.8.0. */
   tier: string;
+}
+
+/**
+ * The Shoehorn that runs the addon, as `ctx.shoehorn`. From Shoehorn 0.8.0; an older one has no
+ * `ctx.shoehorn`.
+ */
+export interface ShoehornInfo {
+  /**
+   * Its version, as in `0.8.1`. Where you can, check for the feature you need instead of
+   * comparing versions. To keep an addon off a Shoehorn that is too old for it, name the oldest
+   * one in the manifest's `minShoehornVersion`.
+   */
+  version: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -484,7 +546,9 @@ export interface EntityBatchFailure {
   index: number;
   /** Its `serviceId`, or an empty string when it had none. */
   serviceId: string;
-  /** Why it wasn't written. */
+  /** What kind of refusal it is: the code an error thrown by `upsert()` would carry. */
+  code: AddonErrorCode;
+  /** Why it wasn't written, for people. Compare `code`, not this text. */
   error: string;
 }
 
@@ -522,9 +586,8 @@ export interface AddonState {
  * The global `ctx` object injected by the Shoehorn runtime into every addon
  * QuickJS VM.
  *
- * This is the primary interface between addon JavaScript code and the host
- * Go 1.26.1 process. All method calls on sub-objects are synchronous
- * host-bridge invocations.
+ * This is the interface between addon code and Shoehorn. Every method call on
+ * its sub-objects is synchronous.
  *
  * @example
  * ```ts
@@ -537,7 +600,7 @@ export interface AddonState {
  * ```
  */
 export interface AddonContext {
-  /** Structured logger backed by the Go host's `slog` logger. */
+  /** The addon's logger. */
   log: AddonLogger;
   /** Key-value configuration access. */
   config: AddonConfig;
@@ -551,6 +614,8 @@ export interface AddonContext {
   state: AddonState;
   /** Metadata about the currently executing addon. */
   addon: AddonMetadata;
+  /** The Shoehorn that runs the addon. From Shoehorn 0.8.0. */
+  shoehorn: ShoehornInfo;
 }
 
 // ---------------------------------------------------------------------------
@@ -562,6 +627,9 @@ export interface AddonContext {
  *
  * The Shoehorn platform deserializes the inbound HTTP request and provides
  * this simplified view to the addon's handler function.
+ *
+ * Limits: a call's body can be 1 MB. A larger one answers `413` and the handler doesn't run. The
+ * handler has 5 seconds unless the manifest's `limits.routeSeconds` asks for more.
  */
 export interface RouteRequest {
   /** HTTP method (e.g. `"GET"`, `"POST"`). */
@@ -587,6 +655,9 @@ export interface RouteRequest {
  *
  * The platform serializes this into an HTTP response sent back to the caller.
  *
+ * Limits: an answer keeps up to 20 headers, and only `Retry-After`, `Content-Language` and names
+ * that start with `X-Addon-`. The body has no limit of its own: it has to fit in the run's memory.
+ *
  * @example
  * ```ts
  * function handler(req: RouteRequest): RouteResponse {
@@ -607,17 +678,72 @@ export interface RouteResponse {
    * answer is always JSON with `Cache-Control: no-store`.
    */
   headers?: Record<string, string>;
-  /** Response body. Objects are JSON-serialized by the platform automatically. */
-  body: unknown;
+  /** Response body. Objects are sent as JSON. Leave it out for an answer without one, such as a 204. */
+  body?: unknown;
+}
+
+// ---------------------------------------------------------------------------
+// Webhook handler types
+// ---------------------------------------------------------------------------
+
+/**
+ * A webhook delivery, passed to the addon's `handleWebhook`.
+ *
+ * A sender delivers with `POST /api/v1/webhooks/addons/{slug}` and a Shoehorn key that may call
+ * the addon's routes. Shoehorn doesn't check a sender's signature, and a signature header such as
+ * `X-Hub-Signature` doesn't reach the addon: only the headers below do.
+ *
+ * Limits: a delivery's body can be 1 MB. A larger one answers `413` and the handler doesn't run.
+ * The handler has the time a route has.
+ *
+ * @example
+ * ```ts
+ * function handleWebhook(req: WebhookRequest): WebhookResponse | void {
+ *   if (req.event !== "issue.updated" || req.body === undefined) return; // answers 204
+ *   const issue = JSON.parse(req.body) as { id: string };
+ *   ctx.state.set("changed:" + issue.id, true);
+ *   return { status: 202, body: { queued: issue.id } };
+ * }
+ * ```
+ */
+export interface WebhookRequest {
+  /** The delivery's `X-Webhook-Event` header, and `""` when the sender set none. */
+  event: string;
+  /**
+   * Request headers, keys lower-cased. Only `accept`, `accept-language`, `content-type`,
+   * `user-agent`, `x-request-id`, `x-addon-*` and `x-webhook-event` reach the addon.
+   */
+  headers: Record<string, string>;
+  /**
+   * The delivery's body as the sender wrote it: text, never parsed. Missing when the delivery had
+   * no body.
+   */
+  body?: string;
+}
+
+/**
+ * What `handleWebhook` answers the sender. A handler that returns nothing answers `204`.
+ *
+ * Unlike a route's answer, a webhook's keeps no headers of the addon's.
+ */
+export interface WebhookResponse {
+  /**
+   * HTTP status the sender gets. A redirect (3xx), an informational status (1xx) or a number that
+   * isn't a status answers `200`.
+   */
+  status: number;
+  /** The answer's body, sent as JSON. */
+  body?: unknown;
 }
 
 /**
  * Result returned by addon sync functions (scheduled or manually triggered).
  *
- * From Shoehorn 0.8.0 every sync is kept with its outcome. It has failed when the
- * function throws, runs out of time, or returns `success: false`. Five scheduled
- * syncs in a row that throw or run out of time switch the addon off; a returned
- * `success: false` never does, so return it when the other system is down.
+ * From Shoehorn 0.8.0 every sync is kept with its outcome. A sync gets 30 seconds. It has
+ * failed when the function throws, runs out of time, or returns `success: false`. 5 scheduled
+ * syncs in a row that throw, run out of time or crash the engine switch the addon off. A
+ * returned `success: false` never does: return it when the other system is down. A sync that
+ * lets an `INTERNAL` error through doesn't count either: that failure is Shoehorn's.
  *
  * @example
  * ```ts

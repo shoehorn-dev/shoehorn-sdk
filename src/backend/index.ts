@@ -13,8 +13,11 @@ export type {
   EntityListResult,
   AddonSecrets,
   AddonMetadata,
+  ShoehornInfo,
   RouteRequest,
   RouteResponse,
+  WebhookRequest,
+  WebhookResponse,
   SyncResult,
   EntityType,
   WritableEntityType,
@@ -22,3 +25,7 @@ export type {
   EntityBatchResult,
   EntityBatchFailure,
 } from './types.js';
+export { ErrorCode, isAddonError } from './errors.js';
+export { LIMITS } from './limits.js';
+export type { LimitName } from './limits.js';
+export type { AddonError, AddonErrorCode } from './errors.js';

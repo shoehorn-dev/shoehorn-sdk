@@ -2,7 +2,8 @@
 // These document real behavior gaps, not type abuse.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createMockCtx } from './mock-ctx.js';
+import { createMockCtx } from './mock-ctx.js';
+import { manifest } from './__fixtures__/manifest.js';
 
 // ---------------------------------------------------------------------------
 // Entity shallow copy: nested fields (tags, links) still share references
@@ -10,7 +11,7 @@ import { createMockCtx } from './mock-ctx.js';
 
 describe('entity nested field isolation (deep copy)', () => {
   it('mutating tags from get() does NOT corrupt the store', () => {
-    const { ctx } = createMockCtx({
+    const { ctx } = createMockCtx({ manifest,
       entities: [{
         serviceId: 'svc',
         name: 'svc',
@@ -23,16 +24,16 @@ describe('entity nested field isolation (deep copy)', () => {
     });
 
     const { entity } = ctx.entities.get('svc');
-    entity.tags!.push('injected');
+    entity!.tags!.push('injected');
 
     const { entity: fresh } = ctx.entities.get('svc');
     // structuredClone protects nested arrays
-    expect(fresh.tags).toEqual(['original']);
-    expect(fresh.tags).not.toContain('injected');
+    expect(fresh?.tags).toEqual(['original']);
+    expect(fresh?.tags).not.toContain('injected');
   });
 
   it('mutating links from get() does NOT corrupt the store', () => {
-    const { ctx } = createMockCtx({
+    const { ctx } = createMockCtx({ manifest,
       entities: [{
         serviceId: 'svc',
         name: 'svc',
@@ -44,11 +45,11 @@ describe('entity nested field isolation (deep copy)', () => {
     });
 
     const { entity } = ctx.entities.get('svc');
-    entity.links![0].name = 'MUTATED';
+    entity!.links![0].name = 'MUTATED';
 
     const { entity: fresh } = ctx.entities.get('svc');
     // structuredClone protects nested objects
-    expect(fresh.links![0].name).toBe('Docs');
+    expect(fresh?.links?.[0].name).toBe('Docs');
   });
 });
 
@@ -58,7 +59,7 @@ describe('entity nested field isolation (deep copy)', () => {
 
 describe('resetAll clears config/secrets', () => {
   it('config and secrets are cleared by resetAll', () => {
-    const mock = createMockCtx({
+    const mock = createMockCtx({ manifest,
       config: { apiUrl: 'https://api.example.com' },
       secrets: { token: 'secret-123' },
     });
@@ -234,7 +235,7 @@ describe('wrapVanillaComponent async factory detection', () => {
     const { wrapVanillaComponent } = await import('../frontend/component.js');
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const comp = wrapVanillaComponent((async ({ target }) => {
+    const comp = wrapVanillaComponent((async ({ target }: { target: HTMLElement }) => {
       await new Promise(r => setTimeout(r, 10));
       target.textContent = 'loaded';
       return { destroy() {} };
@@ -333,7 +334,7 @@ describe('multiple component instances', () => {
 
 describe('config.get empty string ambiguity', () => {
   it('missing key and empty-string value are indistinguishable', () => {
-    const { ctx } = createMockCtx({
+    const { ctx } = createMockCtx({ manifest,
       config: { emptyKey: '' },
     });
 
@@ -353,8 +354,8 @@ describe('config.get empty string ambiguity', () => {
 
 describe('error message quality', () => {
   it('entity not found on delete includes the ID', () => {
-    const { ctx } = createMockCtx();
+    const { ctx } = createMockCtx({ manifest });
     expect(() => ctx.entities.delete('gone-service'))
-      .toThrow('Entity not found: gone-service');
+      .toThrow('delete entity failed: entity not found: gone-service');
   });
 });

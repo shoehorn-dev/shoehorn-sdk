@@ -1,0 +1,26 @@
+{
+  "logs": [
+    [
+      "debug",
+      "a debug line"
+    ],
+    [
+      "info",
+      "an info line"
+    ],
+    [
+      "warn",
+      "a warn line"
+    ],
+    [
+      "error",
+      "an error line"
+    ],
+    [
+      "info",
+      "the call returns nothing"
+    ]
+  ],
+  "requests": [],
+  "result": "undefined"
+}

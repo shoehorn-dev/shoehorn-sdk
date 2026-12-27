@@ -1,0 +1,66 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "{}",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/created"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/empty"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/missing"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/broken"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/moved-nowhere"
+    }
+  ],
+  "result": {
+    "createdElsewhere": {
+      "body": {
+        "id": 7
+      },
+      "headerNames": [
+        "content-type",
+        "location"
+      ],
+      "location": "/items/7",
+      "status": 201
+    },
+    "movedNowhere": {
+      "body": "moved, without saying where",
+      "status": 302
+    },
+    "noContent": {
+      "body": "",
+      "status": 204
+    },
+    "notFound": {
+      "body": {
+        "error": "not found"
+      },
+      "status": 404
+    },
+    "serverError": {
+      "body": "upstream exploded",
+      "status": 500
+    }
+  }
+}

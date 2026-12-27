@@ -1,0 +1,7 @@
+{
+  "http": [
+    { "method": "GET", "url": "https://api.example.com:443/items", "status": 200, "body": "{}" },
+    { "method": "GET", "url": "https://files.example.com/v1/report", "status": 200, "body": "{\"ok\":true}" },
+    { "method": "GET", "url": "https://files.example.com/v1", "status": 200, "body": "{}" }
+  ]
+}

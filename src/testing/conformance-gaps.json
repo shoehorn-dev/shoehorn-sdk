@@ -1,0 +1,5 @@
+{
+  "globals/dates": "The sandbox runs in UTC. A test runs in your machine's time zone unless you set TZ=UTC.",
+  "globals/sandbox": "A test runs in Node, which has fetch, URL, TextEncoder and other APIs the sandbox doesn't have.",
+  "log/console": "console.log in a test writes to the terminal. In Shoehorn it writes a line to the addon's log."
+}

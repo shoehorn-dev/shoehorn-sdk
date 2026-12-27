@@ -1,0 +1,27 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "empty": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "nothing": "threw: VALIDATION: upsertMany takes an array of entities",
+    "nullBatch": "threw: VALIDATION: upsertMany takes an array of entities",
+    "oneHundred": [
+      100,
+      0,
+      0,
+      0
+    ],
+    "oneHundredAgain": [
+      0,
+      0,
+      100,
+      0
+    ],
+    "oneHundredAndOne": "threw: VALIDATION: upsertMany takes at most 100 entities, and got 101"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/text"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/json-as-text"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/quoted"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/number"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/empty"
+    }
+  ],
+  "result": {
+    "empty": "",
+    "jsonSentAsText": {
+      "parsed": true
+    },
+    "number": 42,
+    "quotedString": "just a string",
+    "text": "plain text"
+  }
+}

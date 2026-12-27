@@ -1,0 +1,5 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": "PERMISSION_DENIED: http request blocked: GET https://api.example.com/items isn't allowed by this addon's permissions.network"
+}

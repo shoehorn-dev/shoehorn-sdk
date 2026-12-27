@@ -1,0 +1,19 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "accents": "aMOpbGxv",
+    "ascii": "aGVsbG8=",
+    "back": "héllo",
+    "backWithNul": true,
+    "emoji": "8J+YgA==",
+    "empty": "",
+    "emptyBack": "",
+    "noArgument": "",
+    "notBase64": "threw: VALIDATION: atob: that isn't Base64",
+    "notText": "threw: VALIDATION: atob: the decoded bytes aren't UTF-8 text",
+    "number": "NDI=",
+    "spacesAndNoPadding": "hello",
+    "withNul": "YQBi"
+  }
+}

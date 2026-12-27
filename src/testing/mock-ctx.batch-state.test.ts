@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { EntityType } from '../backend/index.js';
 import { createMockCtx } from './mock-ctx.js';
+import { manifest, manifestFor } from './__fixtures__/manifest.js';
 
-const service = (serviceId: string, name = 'n') => ({ serviceId, name, type: 'service' as EntityType });
+const service = (serviceId: string, name = 'n') => ({ serviceId, name, type: 'service' as const });
+// The ids below start with "a:", so the addon is "a".
+const manifestA = manifestFor('a');
 
 describe('ctx.entities.upsertMany in the mock', () => {
   it('writes the good entities and lists the bad ones', () => {
-    const { ctx, entityOps } = createMockCtx();
+    const { ctx, entityOps } = createMockCtx({ manifest: manifestA });
     ctx.entities.upsert(service('a:old'));
     ctx.entities.upsert(service('a:same'));
     const batch = [
@@ -21,7 +23,7 @@ describe('ctx.entities.upsertMany in the mock', () => {
     expect(result).toMatchObject({ created: 1, updated: 1, unchanged: 1 });
     expect(result.failed.map(f => [f.index, f.serviceId])).toEqual([[1, 'a:nameless'], [4, 'a:new'], [5, '']]);
     expect(result.failed[1].error).toContain('same serviceId');
-    expect(ctx.entities.get('a:old').entity.name).toBe('renamed');
+    expect(ctx.entities.get('a:old').entity?.name).toBe('renamed');
     expect(ctx.entities.list().total).toBe(3);
     expect(entityOps.find(op => op.op === 'upsertMany')?.args).toBe(batch);
   });
@@ -31,13 +33,13 @@ describe('ctx.entities.upsertMany in the mock', () => {
     ['description', { description: 'x' }], ['owner', { owner: 'x' }], ['tags', { tags: ['x'] }],
     ['links', { links: [{ name: 'x', url: 'https://example.com' }] }],
   ])('counts a changed %s as an update', (_field, change) => {
-    const { ctx } = createMockCtx();
+    const { ctx } = createMockCtx({ manifest: manifestA });
     ctx.entities.upsert(service('a:1'));
     expect(ctx.entities.upsertMany([{ ...service('a:1'), ...change } as never]).updated).toBe(1);
   });
 
   it('takes 100 and refuses 101', () => {
-    const { ctx } = createMockCtx();
+    const { ctx } = createMockCtx({ manifest: manifestA });
     const batch = Array.from({ length: 101 }, (_, i) => service(`a:${i}`));
     expect(() => ctx.entities.upsertMany(batch)).toThrow('at most 100 entities, and got 101');
     expect(ctx.entities.upsertMany(batch.slice(1)).created).toBe(100);
@@ -48,7 +50,7 @@ describe('ctx.entities.upsertMany in the mock', () => {
 
 describe('ctx.state in the mock', () => {
   it('keeps JSON values and starts from the seed', () => {
-    const { ctx, stateOps, reset, resetAll } = createMockCtx({ state: { page: 3 } });
+    const { ctx, stateOps, reset, resetAll } = createMockCtx({ manifest, state: { page: 3 } });
     expect(ctx.state.get<number>('page')).toBe(3);
     expect(ctx.state.get('nothing')).toBeNull();
     const value = { seen: ['a'] };
@@ -67,7 +69,7 @@ describe('ctx.state in the mock', () => {
   });
 
   it('refuses what Shoehorn refuses', () => {
-    const { ctx } = createMockCtx();
+    const { ctx } = createMockCtx({ manifest });
     expect(() => ctx.state.set('k', undefined)).toThrow("can't be stored as JSON");
     expect(() => ctx.state.set('', 1)).toThrow('a key is required');
     expect(() => ctx.state.get(5 as never)).toThrow('has to be a string');

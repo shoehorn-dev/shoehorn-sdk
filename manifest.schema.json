@@ -1,0 +1,471 @@
+{
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Where an editor finds this schema. Shoehorn doesn't store it."
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "description": "The manifest format. Always 1.",
+      "const": 1
+    },
+    "kind": {
+      "type": "string",
+      "description": "Always addon.",
+      "const": "addon"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "The addon's id: 3 to 64 characters, a lowercase letter first, then lowercase letters, digits and hyphens. It is part of the addon's URLs and starts the id of every entity the addon writes. Another slug is another addon.",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9-]*[a-z0-9]$",
+          "not": {
+            "enum": [
+              "categories",
+              "github",
+              "import-manifest",
+              "install",
+              "installed",
+              "k8s",
+              "publish",
+              "reload",
+              "upcloud",
+              "validate"
+            ]
+          }
+        },
+        "name": {
+          "type": "string",
+          "description": "The name people see.",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "version": {
+          "type": "string",
+          "description": "The addon's own version, as semver: 1.2.3 or 1.2.3-rc.1.",
+          "maxLength": 20,
+          "pattern": "^\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9.-]+)?(\\+[a-zA-Z0-9.-]+)?$"
+        },
+        "description": {
+          "type": "string",
+          "description": "One or two sentences for the marketplace page."
+        },
+        "author": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "A person or a team.",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "email": {
+              "type": "string",
+              "description": "Where to reach the author.",
+              "maxLength": 255
+            },
+            "url": {
+              "type": "string",
+              "description": "The author's site.",
+              "maxLength": 1000
+            }
+          },
+          "description": "Who wrote the addon.",
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "license": {
+          "type": "string",
+          "description": "The license of the addon's code, such as MIT."
+        },
+        "tier": {
+          "type": "string",
+          "description": "The tier the marketplace lists the addon under. It filters the list and unlocks nothing.",
+          "enum": [
+            "free",
+            "pro",
+            "enterprise"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "description": "A label the marketplace groups by, such as integrations, analytics, cloud or custom.",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Words to find the addon by.",
+          "maxItems": 20
+        },
+        "icon": {
+          "type": "string",
+          "description": "The name of an icon.",
+          "maxLength": 100
+        },
+        "screenshots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "Where the picture is."
+              },
+              "caption": {
+                "type": "string",
+                "description": "A line under the picture."
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "Pictures for the marketplace page."
+        },
+        "repository": {
+          "type": "string",
+          "description": "Where the addon's source is.",
+          "maxLength": 1000
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Slugs of marketplace items this one goes with. Shoehorn doesn't install or check them."
+        },
+        "minShoehornVersion": {
+          "type": "string",
+          "description": "The oldest Shoehorn the addon runs on, such as 0.8.0. An older one refuses to publish, install or load it. Leave it out and every Shoehorn tries.",
+          "pattern": "^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$"
+        }
+      },
+      "description": "What the addon is called and how the marketplace lists it.",
+      "required": [
+        "slug",
+        "name",
+        "version",
+        "author",
+        "tier",
+        "category"
+      ],
+      "additionalProperties": false
+    },
+    "addon": {
+      "type": "object",
+      "properties": {
+        "tier": {
+          "type": "string",
+          "description": "declarative: settings only, no code. scripted: backend code that runs in the sandbox.",
+          "enum": [
+            "declarative",
+            "scripted"
+          ]
+        },
+        "runtime": {
+          "type": "string",
+          "description": "The engine that runs the code. Always quickjs, and you can leave it out.",
+          "const": "quickjs"
+        },
+        "permissions": {
+          "type": "object",
+          "properties": {
+            "network": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "An https URL pattern, such as https://api.example.com/v1/*. A * can stand first in the host or last in the path.",
+                    "pattern": "^https://"
+                  },
+                  "methods": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE"
+                      ]
+                    },
+                    "description": "The methods the addon may send there. All five when you leave it out."
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The URLs ctx.http.request() may call. Every redirect has to match one too."
+            },
+            "shoehorn": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "entities:admin",
+                  "entities:read",
+                  "entities:write",
+                  "secrets:admin",
+                  "secrets:read"
+                ]
+              },
+              "description": "What the addon may do in Shoehorn itself: read or write catalog entities, read its secrets."
+            }
+          },
+          "description": "What the addon may reach. Anything that isn't listed is refused.",
+          "additionalProperties": false
+        },
+        "sync": {
+          "type": "object",
+          "properties": {
+            "schedule": {
+              "type": "string",
+              "description": "When to call it: a five-field cron expression in UTC, such as */15 * * * *. Two runs have to be at least 5 minutes apart.",
+              "minLength": 1
+            },
+            "function": {
+              "type": "string",
+              "description": "The name of the function your code exports for it.",
+              "minLength": 1
+            }
+          },
+          "description": "A function Shoehorn calls on a schedule.",
+          "required": [
+            "schedule",
+            "function"
+          ],
+          "additionalProperties": false
+        },
+        "frontend": {
+          "type": "object",
+          "properties": {
+            "entityTabs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "componentName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "entityTypes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "requiredAnnotations": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "priority": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "label",
+                  "componentName"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "widgets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "componentName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "size": {
+                    "type": "object",
+                    "properties": {
+                      "default": {
+                        "type": "object",
+                        "properties": {
+                          "w": {
+                            "type": "integer"
+                          },
+                          "h": {
+                            "type": "integer"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "min": {
+                        "type": "object",
+                        "properties": {
+                          "w": {
+                            "type": "integer"
+                          },
+                          "h": {
+                            "type": "integer"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "max": {
+                        "type": "object",
+                        "properties": {
+                          "w": {
+                            "type": "integer"
+                          },
+                          "h": {
+                            "type": "integer"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "label",
+                  "componentName"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "adminPages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "icon": {
+                    "type": "string"
+                  },
+                  "componentName": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "path",
+                  "label",
+                  "componentName"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "description": "Widgets and entity tabs. The SDK preview doesn't load addon UI. You can keep this section.",
+          "additionalProperties": false
+        },
+        "config": {
+          "type": "object",
+          "description": "The settings an admin fills in for this addon. Each key is one field.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "description": "What the form calls the field."
+              },
+              "type": {
+                "type": "string",
+                "description": "text, or secret for a value that is stored encrypted and read with ctx.secrets.get(). Text when you leave it out.",
+                "enum": [
+                  "text",
+                  "secret"
+                ]
+              },
+              "required": {
+                "type": "boolean",
+                "description": "Whether the form insists on a value. Shoehorn doesn't check it when the addon runs."
+              },
+              "placeholder": {
+                "type": "string",
+                "description": "An example shown in the empty field."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "memoryMb": {
+              "type": "integer",
+              "description": "Memory for one run, in MB. 64 when you leave it out.",
+              "minimum": 32,
+              "maximum": 512
+            },
+            "routeSeconds": {
+              "type": "integer",
+              "description": "Seconds one route or webhook call may take. 5 when you leave it out.",
+              "minimum": 1,
+              "maximum": 30
+            },
+            "httpPerMinute": {
+              "type": "integer",
+              "description": "HTTP requests the addon may make a minute. 120 when you leave it out.",
+              "minimum": 1,
+              "maximum": 3000
+            }
+          },
+          "description": "More than the defaults, if the addon needs it. Whoever runs Shoehorn sets the most an addon gets.",
+          "additionalProperties": false
+        }
+      },
+      "description": "What the addon may reach and when its code runs.",
+      "required": [
+        "tier"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shoehorn addon manifest",
+  "description": "The manifest.json of a Shoehorn addon: what it is, what it may reach and when it runs. Shoehorn refuses a manifest with a field that isn't listed here.",
+  "required": [
+    "schemaVersion",
+    "kind",
+    "metadata",
+    "addon"
+  ],
+  "additionalProperties": false
+}

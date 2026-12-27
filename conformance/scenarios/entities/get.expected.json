@@ -1,0 +1,44 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "emptyId": "threw: VALIDATION: entity id is required for get",
+    "mine": {
+      "name": "Mine",
+      "serviceId": "conformance:mine",
+      "type": "service"
+    },
+    "missing": {
+      "entity": null
+    },
+    "noId": "threw: VALIDATION: entity id is required for get",
+    "someoneElses": {
+      "description": "Takes card payments",
+      "lifecycle": "production",
+      "links": [
+        {
+          "icon": "book",
+          "name": "Runbook",
+          "url": "https://wiki.example.com/payments"
+        }
+      ],
+      "name": "Payments API",
+      "owner": "team-payments",
+      "serviceId": "payments-api",
+      "tags": [
+        "payments",
+        "pci"
+      ],
+      "tier": "critical",
+      "type": "service"
+    },
+    "withFewFields": {
+      "description": "Shared invoice code",
+      "lifecycle": "experimental",
+      "name": "Billing library",
+      "owner": "team-payments",
+      "serviceId": "billing-lib",
+      "type": "library"
+    }
+  }
+}

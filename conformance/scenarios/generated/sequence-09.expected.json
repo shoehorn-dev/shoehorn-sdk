@@ -1,0 +1,211 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": [
+    [
+      "entities.list",
+      [
+        4,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:taken",
+          "payments-api"
+        ]
+      ]
+    ],
+    [
+      "entities.delete payments-api",
+      "threw PERMISSION_DENIED: delete entity failed: entity \"payments-api\" is not owned by this addon and cannot be deleted"
+    ],
+    [
+      "entities.list",
+      [
+        4,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:taken",
+          "payments-api"
+        ]
+      ]
+    ],
+    [
+      "state.set b {\"nested\":{\"deep\":[{\"x\":null}]}}",
+      "undefined"
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", description: \"With a description\", lifecycle: \"production\", tier: \"low\" }, { serviceId: \"conformance:one\", name: \"One\", type: \"Service\" }, { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", description: \"With a description\", lifecycle: \"production\", tier: \"low\" }]",
+      [
+        1,
+        0,
+        0,
+        [
+          [
+            1,
+            "conformance:one",
+            "VALIDATION"
+          ],
+          [
+            2,
+            "conformance:one",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "state.set b 1",
+      "undefined"
+    ],
+    [
+      "entities.get conformance:one",
+      [
+        "conformance:one",
+        "Two",
+        "library",
+        "low",
+        "production",
+        "With a description",
+        "team-x",
+        null,
+        null
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", description: \"With a description\", lifecycle: \"production\", tier: \"low\" }",
+      [
+        "unchanged",
+        [
+          "conformance:one",
+          "Two",
+          "library",
+          "low",
+          "production",
+          "With a description",
+          "team-x",
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "state.get b",
+      1
+    ],
+    [
+      "entities.delete conformance:taken",
+      "threw PERMISSION_DENIED: delete entity failed: entity \"conformance:taken\" is not owned by this addon and cannot be deleted"
+    ],
+    [
+      "entities.delete conformance:one",
+      "deleted"
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:two\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }",
+      [
+        "created",
+        [
+          "conformance:two",
+          "One again",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          [
+            "a",
+            "b"
+          ],
+          null
+        ]
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:two\", name: \"Comma\", type: \"service\", tags: [\"a,b\"] }",
+      "threw VALIDATION: entity tag[0] cannot contain a comma: \"a,b\""
+    ],
+    [
+      "entities.delete conformance:two",
+      "deleted"
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"One\", type: \"Service\" }",
+      "threw PERMISSION_DENIED: upsert entity failed: entity \"conformance:taken\" already exists from a different source and cannot be modified by this addon"
+    ],
+    [
+      "state.delete b",
+      "undefined"
+    ],
+    [
+      "at the end: state",
+      [
+        [
+          "cursor",
+          {
+            "done": false,
+            "page": 3
+          }
+        ],
+        [
+          "a",
+          null
+        ],
+        [
+          "b",
+          null
+        ]
+      ]
+    ],
+    [
+      "at the end: entities",
+      [
+        null,
+        null,
+        [
+          "payments-api",
+          "Payments API",
+          "service",
+          "critical",
+          "production",
+          "Takes card payments",
+          "team-payments",
+          [
+            "payments",
+            "pci"
+          ],
+          [
+            {
+              "icon": "book",
+              "name": "Runbook",
+              "url": "https://wiki.example.com/payments"
+            }
+          ]
+        ],
+        [
+          "conformance:taken",
+          "Taken",
+          "service",
+          null,
+          null,
+          "Another source wrote it first",
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "at the end: the list",
+      [
+        4,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:taken",
+          "payments-api"
+        ]
+      ]
+    ]
+  ]
+}

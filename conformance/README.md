@@ -19,6 +19,8 @@ stores and writes down what happened. The mock passes when it gives the same.
 - `scenarios/<area>/<name>.setup.json`: what this scenario changes in the defaults, as a JSON
   merge patch (RFC 7396). Objects merge, anything else replaces, `null` removes. `"stores": true`
   marks a scenario that reaches entities, secrets or state. Most scenarios have no setup file.
+  A catalog entity in a setup needs a description. Shoehorn seeds it as an entity file, and an
+  entity file without a description gets its name as one, which the mock doesn't do.
 - `scenarios/<area>/<name>.expected.json`: what the runtime gave. Recorded, never edited by hand.
 - `limits.json`: every limit Shoehorn puts on an addon, and what happens at each. It isn't a
   scenario and nothing records it. See [The limits](#the-limits).

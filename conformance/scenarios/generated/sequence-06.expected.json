@@ -1,0 +1,160 @@
+{
+  "logs": [
+    [
+      "warn",
+      "secret \"never_declared\" isn't declared in the manifest. Add it to addon.config with type \"secret\""
+    ]
+  ],
+  "requests": [],
+  "result": [
+    [
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"Comma\", type: \"service\", tags: [\"a,b\"] }",
+      "threw VALIDATION: entity tag[0] cannot contain a comma: \"a,b\""
+    ],
+    [
+      "state.delete a",
+      "undefined"
+    ],
+    [
+      "entities.get conformance:one",
+      null
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"\", type: \"service\" }",
+      "threw VALIDATION: entity name is required"
+    ],
+    [
+      "entities.get conformance:taken",
+      [
+        "conformance:taken",
+        "Taken",
+        "service",
+        null,
+        null,
+        "Another source wrote it first",
+        null,
+        null,
+        null
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"Comma\", type: \"service\", tags: [\"a,b\"] }",
+      "threw VALIDATION: entity tag[0] cannot contain a comma: \"a,b\""
+    ],
+    [
+      "entities.list",
+      [
+        4,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:taken",
+          "payments-api"
+        ]
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"\", type: \"service\" }",
+      "threw VALIDATION: entity name is required"
+    ],
+    [
+      "secrets.get never_declared",
+      ""
+    ],
+    [
+      "entities.delete payments-api",
+      "threw PERMISSION_DENIED: delete entity failed: entity \"payments-api\" is not owned by this addon and cannot be deleted"
+    ],
+    [
+      "entities.upsert { serviceId: \"payments-api\", name: \"\", type: \"service\" }",
+      "threw VALIDATION: entity serviceId \"payments-api\" must start with \"conformance:\", as in \"conformance:item-1\""
+    ],
+    [
+      "state.get b",
+      null
+    ],
+    [
+      "entities.upsert { serviceId: \"payments-api\", name: \"\", type: \"service\" }",
+      "threw VALIDATION: entity serviceId \"payments-api\" must start with \"conformance:\", as in \"conformance:item-1\""
+    ],
+    [
+      "state.delete cursor",
+      "undefined"
+    ],
+    [
+      "state.get b",
+      null
+    ],
+    [
+      "state.get a",
+      null
+    ],
+    [
+      "at the end: state",
+      [
+        [
+          "cursor",
+          null
+        ],
+        [
+          "a",
+          null
+        ],
+        [
+          "b",
+          null
+        ]
+      ]
+    ],
+    [
+      "at the end: entities",
+      [
+        null,
+        null,
+        [
+          "payments-api",
+          "Payments API",
+          "service",
+          "critical",
+          "production",
+          "Takes card payments",
+          "team-payments",
+          [
+            "payments",
+            "pci"
+          ],
+          [
+            {
+              "icon": "book",
+              "name": "Runbook",
+              "url": "https://wiki.example.com/payments"
+            }
+          ]
+        ],
+        [
+          "conformance:taken",
+          "Taken",
+          "service",
+          null,
+          null,
+          "Another source wrote it first",
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "at the end: the list",
+      [
+        4,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:taken",
+          "payments-api"
+        ]
+      ]
+    ]
+  ]
+}

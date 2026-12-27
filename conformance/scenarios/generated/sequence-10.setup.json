@@ -1,0 +1,9 @@
+{
+  "stores": true,
+  "catalog": [
+    { "serviceId": "payments-api", "name": "Payments API", "type": "service", "tier": "critical", "lifecycle": "production", "description": "Takes card payments", "owner": "team-payments", "tags": ["payments", "pci"], "links": [{ "name": "Runbook", "url": "https://wiki.example.com/payments", "icon": "book" }] },
+    { "serviceId": "billing-lib", "name": "Billing library", "type": "library", "lifecycle": "experimental", "description": "Shared invoice code", "owner": "team-payments" },
+    { "serviceId": "checkout-web", "name": "Checkout", "type": "website", "lifecycle": "production", "description": "The checkout pages", "owner": "team-web" },
+    { "serviceId": "conformance:taken", "name": "Taken", "type": "service", "description": "Another source wrote it first" }
+  ]
+}

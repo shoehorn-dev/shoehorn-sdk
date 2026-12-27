@@ -1,0 +1,255 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": [
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }",
+      [
+        "created",
+        [
+          "conformance:one",
+          "Two",
+          "library",
+          null,
+          null,
+          null,
+          "team-x",
+          null,
+          [
+            {
+              "name": "Docs",
+              "url": "https://docs.example.com/"
+            }
+          ]
+        ]
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"Service\" }",
+      [
+        "updated",
+        [
+          "conformance:one",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"\", type: \"service\" }",
+      "threw VALIDATION: entity name is required"
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }",
+      [
+        "updated",
+        [
+          "conformance:one",
+          "Two",
+          "library",
+          null,
+          null,
+          null,
+          "team-x",
+          null,
+          [
+            {
+              "name": "Docs",
+              "url": "https://docs.example.com/"
+            }
+          ]
+        ]
+      ]
+    ],
+    [
+      "config.get max_results",
+      "50"
+    ],
+    [
+      "entities.delete conformance:one",
+      "deleted"
+    ],
+    [
+      "entities.upsert { serviceId: \"payments-api\", name: \"Comma\", type: \"service\", tags: [\"a,b\"] }",
+      "threw VALIDATION: entity serviceId \"payments-api\" must start with \"conformance:\", as in \"conformance:item-1\""
+    ],
+    [
+      "entities.get conformance:two",
+      null
+    ],
+    [
+      "state.get a",
+      null
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }, { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }, { serviceId: \"conformance:one\", name: \"A team\", type: \"team\" }]",
+      [
+        1,
+        0,
+        0,
+        [
+          [
+            1,
+            "conformance:one",
+            "VALIDATION"
+          ],
+          [
+            2,
+            "conformance:one",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "state.get a",
+      null
+    ],
+    [
+      "entities.upsert { serviceId: \"payments-api\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }",
+      "threw VALIDATION: entity serviceId \"payments-api\" must start with \"conformance:\", as in \"conformance:item-1\""
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }, { serviceId: \"conformance:one\", name: \"\", type: \"service\" }, { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }]",
+      [
+        0,
+        1,
+        0,
+        [
+          [
+            1,
+            "conformance:one",
+            "VALIDATION"
+          ],
+          [
+            2,
+            "conformance:one",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }",
+      [
+        "updated",
+        [
+          "conformance:one",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "state.set a 1",
+      "undefined"
+    ],
+    [
+      "entities.get conformance:one",
+      [
+        "conformance:one",
+        "One",
+        "service",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    ],
+    [
+      "at the end: state",
+      [
+        [
+          "cursor",
+          {
+            "done": false,
+            "page": 3
+          }
+        ],
+        [
+          "a",
+          1
+        ],
+        [
+          "b",
+          null
+        ]
+      ]
+    ],
+    [
+      "at the end: entities",
+      [
+        [
+          "conformance:one",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        null,
+        [
+          "payments-api",
+          "Payments API",
+          "service",
+          "critical",
+          "production",
+          "Takes card payments",
+          "team-payments",
+          [
+            "payments",
+            "pci"
+          ],
+          [
+            {
+              "icon": "book",
+              "name": "Runbook",
+              "url": "https://wiki.example.com/payments"
+            }
+          ]
+        ],
+        [
+          "conformance:taken",
+          "Taken",
+          "service",
+          null,
+          null,
+          "Another source wrote it first",
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "at the end: the list",
+      [
+        5,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:one",
+          "conformance:taken",
+          "payments-api"
+        ]
+      ]
+    ]
+  ]
+}

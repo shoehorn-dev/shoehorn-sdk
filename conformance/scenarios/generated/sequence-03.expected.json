@@ -1,0 +1,192 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": [
+    [
+      "state.delete b",
+      "undefined"
+    ],
+    [
+      "state.get cursor",
+      {
+        "done": false,
+        "page": 3
+      }
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"One\", type: \"service\" }",
+      "threw PERMISSION_DENIED: upsert entity failed: entity \"conformance:taken\" already exists from a different source and cannot be modified by this addon"
+    ],
+    [
+      "entities.get conformance:one",
+      null
+    ],
+    [
+      "state.set b true",
+      "undefined"
+    ],
+    [
+      "entities.list",
+      [
+        4,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:taken",
+          "payments-api"
+        ]
+      ]
+    ],
+    [
+      "state.get b",
+      true
+    ],
+    [
+      "entities.upsert { serviceId: \"payments-api\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }",
+      "threw VALIDATION: entity serviceId \"payments-api\" must start with \"conformance:\", as in \"conformance:item-1\""
+    ],
+    [
+      "entities.get conformance:two",
+      null
+    ],
+    [
+      "state.get b",
+      true
+    ],
+    [
+      "state.get b",
+      true
+    ],
+    [
+      "state.set cursor [1,2,3]",
+      "undefined"
+    ],
+    [
+      "state.set a {\"nested\":{\"deep\":[{\"x\":null}]}}",
+      "undefined"
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"Service\" }",
+      [
+        "created",
+        [
+          "conformance:one",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "state.get a",
+      {
+        "nested": {
+          "deep": [
+            {
+              "x": null
+            }
+          ]
+        }
+      }
+    ],
+    [
+      "state.get b",
+      true
+    ],
+    [
+      "at the end: state",
+      [
+        [
+          "cursor",
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        [
+          "a",
+          {
+            "nested": {
+              "deep": [
+                {
+                  "x": null
+                }
+              ]
+            }
+          }
+        ],
+        [
+          "b",
+          true
+        ]
+      ]
+    ],
+    [
+      "at the end: entities",
+      [
+        [
+          "conformance:one",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        null,
+        [
+          "payments-api",
+          "Payments API",
+          "service",
+          "critical",
+          "production",
+          "Takes card payments",
+          "team-payments",
+          [
+            "payments",
+            "pci"
+          ],
+          [
+            {
+              "icon": "book",
+              "name": "Runbook",
+              "url": "https://wiki.example.com/payments"
+            }
+          ]
+        ],
+        [
+          "conformance:taken",
+          "Taken",
+          "service",
+          null,
+          null,
+          "Another source wrote it first",
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "at the end: the list",
+      [
+        5,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:one",
+          "conformance:taken",
+          "payments-api"
+        ]
+      ]
+    ]
+  ]
+}

@@ -1,0 +1,229 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": [
+    [
+      "state.delete cursor",
+      "undefined"
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }",
+      [
+        "created",
+        [
+          "conformance:one",
+          "Two",
+          "library",
+          null,
+          null,
+          null,
+          "team-x",
+          null,
+          [
+            {
+              "name": "Docs",
+              "url": "https://docs.example.com/"
+            }
+          ]
+        ]
+      ]
+    ],
+    [
+      "entities.get conformance:one",
+      [
+        "conformance:one",
+        "Two",
+        "library",
+        null,
+        null,
+        null,
+        "team-x",
+        null,
+        [
+          {
+            "name": "Docs",
+            "url": "https://docs.example.com/"
+          }
+        ]
+      ]
+    ],
+    [
+      "entities.delete conformance:two",
+      "threw NOT_FOUND: delete entity failed: entity not found: conformance:two"
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }, { serviceId: \"conformance:taken\", name: \"\", type: \"service\" }, { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }]",
+      [
+        0,
+        0,
+        1,
+        [
+          [
+            1,
+            "conformance:taken",
+            "VALIDATION"
+          ],
+          [
+            2,
+            "conformance:one",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "entities.list",
+      [
+        5,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:one",
+          "conformance:taken",
+          "payments-api"
+        ]
+      ]
+    ],
+    [
+      "state.delete cursor",
+      "undefined"
+    ],
+    [
+      "state.set b 1",
+      "undefined"
+    ],
+    [
+      "state.delete b",
+      "undefined"
+    ],
+    [
+      "entities.delete conformance:one",
+      "deleted"
+    ],
+    [
+      "state.set b null",
+      "undefined"
+    ],
+    [
+      "entities.get conformance:taken",
+      [
+        "conformance:taken",
+        "Taken",
+        "service",
+        null,
+        null,
+        "Another source wrote it first",
+        null,
+        null,
+        null
+      ]
+    ],
+    [
+      "state.set b \"text\"",
+      "undefined"
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }",
+      [
+        "created",
+        [
+          "conformance:one",
+          "One again",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          [
+            "a",
+            "b"
+          ],
+          null
+        ]
+      ]
+    ],
+    [
+      "state.set a {\"nested\":{\"deep\":[{\"x\":null}]}}",
+      "undefined"
+    ],
+    [
+      "entities.delete conformance:one",
+      "deleted"
+    ],
+    [
+      "at the end: state",
+      [
+        [
+          "cursor",
+          null
+        ],
+        [
+          "a",
+          {
+            "nested": {
+              "deep": [
+                {
+                  "x": null
+                }
+              ]
+            }
+          }
+        ],
+        [
+          "b",
+          "text"
+        ]
+      ]
+    ],
+    [
+      "at the end: entities",
+      [
+        null,
+        null,
+        [
+          "payments-api",
+          "Payments API",
+          "service",
+          "critical",
+          "production",
+          "Takes card payments",
+          "team-payments",
+          [
+            "payments",
+            "pci"
+          ],
+          [
+            {
+              "icon": "book",
+              "name": "Runbook",
+              "url": "https://wiki.example.com/payments"
+            }
+          ]
+        ],
+        [
+          "conformance:taken",
+          "Taken",
+          "service",
+          null,
+          null,
+          "Another source wrote it first",
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "at the end: the list",
+      [
+        4,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:taken",
+          "payments-api"
+        ]
+      ]
+    ]
+  ]
+}

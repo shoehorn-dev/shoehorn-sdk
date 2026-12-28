@@ -121,7 +121,7 @@ export interface CapturedEntityOp {
 
 /** A captured `ctx.state` operation. */
 export interface CapturedStateOp {
-  /** The type of state operation performed. */
+  /** The type of state operation performed. An `update` shows as the `get` and the `set` it does. */
   op: 'get' | 'set' | 'delete';
   /** The key. */
   key: string;
@@ -132,6 +132,8 @@ export interface CapturedStateOp {
 // The limits are Shoehorn's own (LIMITS), so a test fails where production would. MAX_WARNINGS is
 // how many of its own warnings Shoehorn writes to an addon's log.
 const MAX_WARNINGS = 20;
+// How often ctx.state.update starts again when the key was changed meanwhile.
+const STATE_UPDATE_TRIES = 10;
 
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
@@ -329,6 +331,12 @@ export interface MockCtxResult {
   /** All `ctx.state` operations captured in order. Cleared by {@link reset}. */
   stateOps: CapturedStateOp[];
   /**
+   * What the mock catalog holds now, by `serviceId`: the entities the test started with and what
+   * the addon wrote. For the test's own checks, so it needs no scope in the manifest. The
+   * entities are copies.
+   */
+  storedEntities(): AddonEntity[];
+  /**
    * Register what the other end answers.
    *
    * When a request goes out, error matchers are checked **first**, then response matchers in
@@ -342,7 +350,9 @@ export interface MockCtxResult {
    * `LIMITS.httpResponseBytes` makes the request throw `RESPONSE_TOO_LARGE`, as in Shoehorn.
    *
    * @param matcher - Predicate receiving the method, in upper case, and the URL.
-   * @param response - The {@link HttpResponse} to answer with when the matcher hits.
+   * @param response - The {@link HttpResponse} to answer with when the matcher hits, or a
+   *   function that makes one from the request. Use a function for an API with pages, or one
+   *   whose answer changes between calls.
    *
    * @example
    * ```ts
@@ -350,11 +360,15 @@ export interface MockCtxResult {
    *   (method, url) => method === 'GET' && url.includes('/users'),
    *   { status: 200, body: [{ id: '1' }], headers: {} },
    * );
+   * mockHttpResponse(
+   *   (_method, url) => url.includes('/projects'),
+   *   request => ({ status: 200, body: pages[new URL(request.url).searchParams.get('page') ?? '1'], headers: {} }),
+   * );
    * ```
    */
   mockHttpResponse(
     matcher: (method: string, url: string) => boolean,
-    response: HttpResponse,
+    response: HttpResponse | ((request: SentHttpRequest) => HttpResponse),
   ): void;
   /**
    * Register a mock HTTP error matcher.
@@ -532,7 +546,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
   // -- Matchers --
   const httpMatchers: Array<{
     matcher: (method: string, url: string) => boolean;
-    response: HttpResponse;
+    response: HttpResponse | ((request: SentHttpRequest) => HttpResponse);
   }> = [];
   const httpErrorMatchers: Array<{
     matcher: (method: string, url: string) => boolean;
@@ -598,20 +612,24 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
       for (const entry of httpErrorMatchers) {
         if (entry.matcher(hop.method, hop.url)) throw entry.error;
       }
-      const match = httpMatchers.find(entry => entry.matcher(hop.method, hop.url));
+      const request = hop;
+      const match = httpMatchers.find(entry => entry.matcher(request.method, request.url));
       if (match === undefined) {
         throw new Error(
           `createMockCtx: no answer is registered for ${hop.method} ${hop.url}. Register one with mockHttpResponse().`,
         );
       }
 
-      const location = Object.entries(match.response.headers ?? {}).find(([name]) => name.toLowerCase() === 'location');
-      if (!REDIRECTS.has(match.response.status) || location === undefined) return answerOf<T>(match.response);
+      const response = typeof match.response === 'function'
+        ? match.response({ ...request, headers: { ...request.headers } })
+        : match.response;
+      const location = Object.entries(response.headers ?? {}).find(([name]) => name.toLowerCase() === 'location');
+      if (!REDIRECTS.has(response.status) || location === undefined) return answerOf<T>(response);
       // The client's own rule comes before the manifest's: five requests at most, and never to plain HTTP.
       if (followed + 1 >= LIMITS.httpRequestsPerCall) throw hostError('UPSTREAM', 'too many redirects or redirect blocked');
 
       // 307 and 308 repeat the request. The others drop the body and turn anything but a GET into a GET.
-      const repeats = match.response.status === 307 || match.response.status === 308;
+      const repeats = response.status === 307 || response.status === 308;
       droppedBody ||= !repeats;
       const next: SentHttpRequest = {
         method: repeats || hop.method === 'GET' ? hop.method : 'GET',
@@ -667,6 +685,37 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
       throw hostError('VALIDATION', `secret key exceeds maximum length of ${LIMITS.secretKeyBytes}`);
     }
     if (/[\u0000-\u001f\u007f/\\]|\.\./.test(key)) throw hostError('VALIDATION', 'secret key contains invalid characters');
+  }
+
+  function stateJSON(key: string, value: unknown, call: 'set' | 'update'): string {
+    let json: string | undefined;
+    try {
+      json = JSON.stringify(value) as string | undefined;
+    } catch {
+      throw hostError('VALIDATION', `ctx.state.${call}: the value can't be written as JSON`);
+    }
+    if (json === undefined) {
+      throw hostError('VALIDATION', `ctx.state: the value of ${JSON.stringify(key)} can't be stored as JSON`);
+    }
+    const bytes = byteLength(json);
+    if (bytes > LIMITS.stateValueBytes) {
+      throw hostError(
+        'VALIDATION',
+        `ctx.state: the value of ${JSON.stringify(key)} is ${bytes} bytes as JSON, and ${LIMITS.stateValueBytes} is the most`,
+      );
+    }
+    return json;
+  }
+
+  function storeState(key: string, value: unknown, json: string): void {
+    if (!stateStore.has(key) && stateStore.size >= LIMITS.stateKeys) {
+      throw hostError(
+        'VALIDATION',
+        `ctx.state: ${JSON.stringify(key)} would be one key too many, and ${LIMITS.stateKeys} is the most`,
+      );
+    }
+    stateOps.push({ op: 'set', key, value });
+    stateStore.set(key, json);
   }
 
   function checkStateKey(key: unknown): asserts key is string {
@@ -811,30 +860,26 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
       },
       set: (key: string, value: unknown): void => {
         checkStateKey(key);
-        let json: string | undefined;
-        try {
-          json = JSON.stringify(value) as string | undefined;
-        } catch {
-          throw hostError('VALIDATION', "ctx.state.set: the value can't be written as JSON");
+        storeState(key, value, stateJSON(key, value, 'set'));
+      },
+      update: <T = unknown>(key: string, change: (value: T | null) => T | undefined): T | undefined => {
+        if (typeof change !== 'function') {
+          throw hostError('VALIDATION', 'ctx.state.update: the second argument has to be a function');
         }
-        if (json === undefined) {
-          throw hostError('VALIDATION', `ctx.state: the value of ${JSON.stringify(key)} can't be stored as JSON`);
+        for (let tries = 0; tries < STATE_UPDATE_TRIES; tries += 1) {
+          const was = ctx.state.get<T>(key);
+          const stored = stateStore.get(key);
+          const next = change(was);
+          if (next === undefined) return undefined;
+          if (next !== null && typeof (next as { then?: unknown }).then === 'function') {
+            throw hostError('VALIDATION', "ctx.state.update: the function can't be async");
+          }
+          const json = stateJSON(key, next, 'update');
+          if (stateStore.get(key) !== stored) continue;
+          storeState(key, next, json);
+          return next;
         }
-        const bytes = byteLength(json);
-        if (bytes > LIMITS.stateValueBytes) {
-          throw hostError(
-            'VALIDATION',
-            `ctx.state: the value of ${JSON.stringify(key)} is ${bytes} bytes as JSON, and ${LIMITS.stateValueBytes} is the most`,
-          );
-        }
-        if (!stateStore.has(key) && stateStore.size >= LIMITS.stateKeys) {
-          throw hostError(
-            'VALIDATION',
-            `ctx.state: ${JSON.stringify(key)} would be one key too many, and ${LIMITS.stateKeys} is the most`,
-          );
-        }
-        stateOps.push({ op: 'set', key, value });
-        stateStore.set(key, json);
+        throw hostError('INTERNAL', `ctx.state.update: other runs kept changing ${JSON.stringify(key)}`);
       },
       delete: (key: string): void => {
         checkStateKey(key);
@@ -877,9 +922,14 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     httpRequests,
     entityOps,
     stateOps,
+    storedEntities(): AddonEntity[] {
+      return [...entities.values()]
+        .map(answerEntity)
+        .sort((a, b) => (a.serviceId < b.serviceId ? -1 : a.serviceId > b.serviceId ? 1 : 0));
+    },
     mockHttpResponse(
       matcher: (method: string, url: string) => boolean,
-      response: HttpResponse,
+      response: HttpResponse | ((request: SentHttpRequest) => HttpResponse),
     ): void {
       httpMatchers.push({ matcher, response });
     },

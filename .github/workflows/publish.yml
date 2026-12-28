@@ -200,11 +200,17 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ inputs.tag }}
+          PUBLISHED: ${{ needs.publish.result }}
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "::notice::The release $TAG is there already."
             exit 0
+          fi
+          # Published by an earlier run, maybe from another commit than this one.
+          if [ "$PUBLISHED" != "success" ]; then
+            echo "::error::$TAG is on JSR and has no release. Re-run the failed job of the run that published it."
+            exit 1
           fi
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \

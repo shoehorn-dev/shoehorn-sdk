@@ -574,6 +574,22 @@ export interface AddonState {
    * @throws When the value isn't JSON or is over 64 KB, or for a new key when there are 100 already.
    */
   set(key: string, value: unknown): void;
+  /**
+   * Change a value without losing what another run writes at the same moment, such as a webhook
+   * that adds to a list a sync is writing. `change` gets the stored value, or `null`, and returns
+   * the new one. It runs again when the key was changed meanwhile, so it shouldn't do anything
+   * else. Return `undefined` to leave the key as it is.
+   *
+   * @returns What `change` returned last.
+   * @throws When `change` throws or is async, when the value can't be stored, or with the code
+   *   `INTERNAL` when other runs changed the key ten times in a row.
+   *
+   * @example
+   * ```ts
+   * ctx.state.update<string[]>("queue", ids => [...(ids ?? []), issue.id]);
+   * ```
+   */
+  update<T = unknown>(key: string, change: (value: T | null) => T | undefined): T | undefined;
   /** Remove a key. Does nothing when it isn't set. */
   delete(key: string): void;
 }

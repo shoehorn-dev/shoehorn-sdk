@@ -573,7 +573,7 @@ shoehorn addon logs my-addon     # the newest lines your code logged
 shoehorn addon status my-addon
 ```
 
-A sync run by hand answers `409` with `SYNC_TOO_SOON` within 45 seconds of the last one, and `409` with `NO_SYNC` for an addon whose manifest has no `sync`. The schedule keeps running on its own.
+A sync run by hand answers `409` with `SYNC_TOO_SOON` within 45 seconds of the last one, unless that one threw or reported a failure, and `409` with `NO_SYNC` for an addon whose manifest has no `sync`. The schedule keeps running on its own.
 
 #### Call a route
 
@@ -841,7 +841,7 @@ Callers reach it over REST, under /api/v1/addons/{slug}/*.
 | `ctx.secrets` | `secrets:read` | Read-only access to encrypted secrets (AES-256-GCM). `ctx.secrets.get('key')`, `ctx.secrets.list()`. A secret that isn't set reads as `""`. [Rate-limited](#large-syncs) from Shoehorn 0.8.0. |
 | `ctx.http` | `network` permission | Synchronous HTTP client. Requests and the redirects they follow are limited to the URLs and methods in `permissions.network`. [Rate-limited](#limits). |
 | `ctx.entities` | `entities:read`, `entities:write` | Catalog entity CRUD. `list(filter)`, `get(id)`, `upsert(entity)`, `upsertMany(entities)`, `delete(id)`. `upsertMany` needs Shoehorn 0.8.0. |
-| `ctx.state` | *(always available)* | What the addon remembers between runs: `get(key)`, `set(key, value)`, `delete(key)`. Up to 100 keys of up to 64 KB of JSON each, deleted when the addon is uninstalled. Not encrypted, so keep credentials in secrets. Needs Shoehorn 0.8.0. |
+| `ctx.state` | *(always available)* | What the addon remembers between runs: `get(key)`, `set(key, value)`, `update(key, change)`, `delete(key)`. Up to 100 keys of up to 64 KB of JSON each, deleted when the addon is uninstalled. Not encrypted, so keep credentials in secrets. Needs Shoehorn 0.8.0. |
 | `ctx.addon` | *(always available)* | The addon's `id`, `version` and `tier`, read-only. Version and tier are empty before Shoehorn 0.8.0. |
 | `ctx.shoehorn` | *(always available)* | The Shoehorn that runs the addon: `ctx.shoehorn.version`, as in `0.8.1`. Needs Shoehorn 0.8.0; an older one has no `ctx.shoehorn`. See [Compatibility](#compatibility). |
 | `btoa()`, `atob()` | *(always available)* | Base64 of a string's UTF-8 bytes, and back. `atob()` needs Shoehorn 0.8.0 and throws when the bytes aren't text. |
@@ -869,6 +869,8 @@ These are the answers from Shoehorn 0.8.0:
 The answer's `body` is parsed when it is valid JSON, whatever its `Content-Type` says. Anything else arrives as text. An answer over 1 MB throws `RESPONSE_TOO_LARGE` and nothing of it arrives. When a page of results can be that large, catch the code and ask for fewer at a time: the example halves its page when a request fails.
 
 The `owner` your addon writes on an entity is a label. `get()` gives it back, but Shoehorn doesn't count it as ownership: the entity isn't listed under that team in the web app or over MCP, and `ctx.entities.list({ owner })` doesn't find it. That filter finds entities whose owner comes from somewhere else, such as an entity file.
+
+`list()` leaves out cloud entities that are marked end-of-life. `get()` still returns them.
 
 Before 0.8.0, `upsert` and `delete` answered `"ok"`, a missing entity was `undefined`, and an empty list had no `entities`. An addon that also runs on an older Shoehorn should test with `if (!entity)` and `entities ?? []`. Header names came as `Retry-After`. That spelling still answers, but `Object.keys(headers)` lists only the lower-cased one.
 
@@ -990,6 +992,12 @@ export function handleWebhook(req: WebhookRequest): WebhookResponse | void {
 }
 ```
 
+A webhook and a sync can run at the same moment. When both change the same key, use `update()`: it reads the value, lets your function change it, and starts again when another run was first.
+
+```typescript
+ctx.state.update<string[]>('queue', ids => [...(ids ?? []), issue.id]);
+```
+
 - **The sender needs a Shoehorn key.** A delivery is authorized like a route call: a key with `marketplace:call`, sent as `Authorization: Bearer`. Shoehorn doesn't check a sender's signature, and a signature header such as `X-Hub-Signature` doesn't reach your code. A service that can only sign its deliveries can't deliver to an addon directly.
 - **`req.event`** is the delivery's `X-Webhook-Event` header, and `""` without one.
 - **`req.body`** is the body as text, up to 1 MB. Parse it yourself. A delivery without a body has no `body`.
@@ -1043,7 +1051,9 @@ The SDK is on [JSR](https://jsr.io/@shoehorn-dev/addon-sdk). A project from `sho
 npx jsr add --save-dev @shoehorn-dev/addon-sdk@^0.8.0
 ```
 
-That adds the SDK to `package.json` and JSR's registry to `.npmrc`. Then name `globals.d.ts` in `tsconfig.json`, as in [step 4](#4-create-tsconfigjson).
+If npm says no version matches right after a release, check your own `min-release-age` setting: npm leaves out versions newer than it allows.
+
+The command adds the SDK to `package.json` and JSR's registry to `.npmrc`. Then name `globals.d.ts` in `tsconfig.json`, as in [step 4](#4-create-tsconfigjson).
 
 Until 0.8.0 is out there are only previews, and `^0.8.0` doesn't match them. Name the version to try one: `@shoehorn-dev/addon-sdk@0.8.0-preview.1`. A preview can change before 0.8.0.
 
@@ -1393,11 +1403,13 @@ Shoehorn records what its real runtime answers to a set of scenarios, with real 
 | `entityOps` | All `ctx.entities.*()` calls |
 | `stateOps` | All `ctx.state.*()` calls |
 
+`storedEntities()` returns the entities in the mock catalog, so a test can check what your addon wrote when its manifest doesn't have `entities:read`.
+
 #### Mock matchers
 
 | Method | Matches |
 |--------|---------|
-| `mockHttpResponse(matcher, response)` | Requests by method and URL. The method arrives in upper case |
+| `mockHttpResponse(matcher, response)` | Requests by method and URL. The method arrives in upper case. `response` can be a function that makes the answer from the request |
 | `mockHttpError(matcher, error)` | Requests by method and URL, and throws the error |
 | `mockHttpFailure(matcher, kind)` | Requests by method and URL, and makes them fail as Shoehorn reports it: an `UPSTREAM` error. `kind` is `'connection'`, `'timeout'` or `'dns'` |
 

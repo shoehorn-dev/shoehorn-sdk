@@ -8,8 +8,11 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ### Added
 
+- `storedEntities()` on what `createMockCtx()` returns: the entities in the mock catalog, so a test can check what the addon wrote without giving it `entities:read`.
+- `mockHttpResponse()` also takes a function that makes the answer from the request, for an API with pages.
 - `ctx.entities.upsertMany()`, which writes up to 100 entities in one call and lists the ones it refused. Needs Shoehorn 0.8.0.
 - `ctx.state`, which keeps up to 100 small values between runs, such as how far a sync got. Needs Shoehorn 0.8.0.
+- `ctx.state.update()`, which changes a value without losing what another run writes at the same moment. Needs Shoehorn 0.8.0.
 - `createMockCtx()` has both, with Shoehorn's limits, a `state` option and `stateOps`.
 - The README covers `limits` in the manifest, which asks for more memory, time or HTTP requests. Needs Shoehorn 0.8.0.
 - Types for `atob()`, which needs Shoehorn 0.8.0, and for `console.log()` and the timers.

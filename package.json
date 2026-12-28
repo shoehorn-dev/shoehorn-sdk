@@ -15,7 +15,7 @@
     "url": "https://github.com/shoehorn-dev/shoehorn-sdk/issues"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "exports": {
     ".": {
@@ -73,7 +73,7 @@
     "@types/node": "^26.6.12",
     "happy-dom": "^21.0.4",
     "typescript": "^6.0.2",
-    "vitest": "^4.1.2",
+    "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   }
 }

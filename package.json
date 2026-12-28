@@ -1,7 +1,8 @@
 {
   "name": "@shoehorn-dev/addon-sdk",
-  "version": "0.2.0-beta.0",
+  "version": "0.8.0-preview.1",
   "description": "SDK for building Shoehorn addons - types, UI helpers, and testing utilities",
+  "private": true,
   "type": "module",
   "sideEffects": false,
   "packageManager": "npm@11.10.1",
@@ -37,17 +38,17 @@
   },
   "files": [
     "dist",
-    "examples",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/__fixtures__",
+    "globals.d.ts",
+    "jsr.json",
     "manifest.schema.json",
     "ADDON_GUIDE.md",
     "README.md",
     "changelog.md",
     "LICENSE"
   ],
-  "publishConfig": {
-    "access": "public",
-    "registry": "https://registry.npmjs.org/"
-  },
   "scripts": {
     "build": "tsc",
     "check": "tsc --noEmit && tsc -p tsconfig.test.json",

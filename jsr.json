@@ -1,0 +1,28 @@
+{
+  "$schema": "https://jsr.io/schema/config-file.v1.json",
+  "name": "@shoehorn-dev/addon-sdk",
+  "version": "0.8.0-preview.1",
+  "license": "MIT",
+  "exports": {
+    "./backend": "./src/backend/index.ts",
+    "./frontend": "./src/frontend/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "globals.d.ts",
+      "manifest.schema.json",
+      "ADDON_GUIDE.md",
+      "README.md",
+      "changelog.md",
+      "LICENSE"
+    ],
+    "exclude": [
+      "src/index.ts",
+      "src/**/*.test.ts",
+      "src/**/__fixtures__",
+      "src/testing/conformance-gaps.json"
+    ]
+  }
+}

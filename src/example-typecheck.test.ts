@@ -63,7 +63,11 @@ describe("the example's type check", () => {
   });
 
   it('checks the backend and its tests with that project', () => {
-    expect(relative(project('tsconfig.json').fileNames.map(f => resolve(f)))).toEqual(['src/index.test.ts', 'src/index.ts']);
+    expect(relative(project('tsconfig.json').fileNames.map(f => resolve(f)))).toEqual([
+      'node_modules/@shoehorn-dev/addon-sdk/globals.d.ts',
+      'src/index.test.ts',
+      'src/index.ts',
+    ]);
   });
 
   it('gives the frontend the DOM in a project of its own, and still no Node', () => {
@@ -73,6 +77,8 @@ describe("the example's type check", () => {
     expect(files).toContain('src/frontend.ts');
     expect(files).toContain('src/components/JiraIssuesWidget.ts');
     expect(files).not.toContain('src/index.ts');
+    // ctx isn't in a browser.
+    expect(files.filter(f => f.endsWith('globals.d.ts'))).toEqual([]);
   });
 
   it('runs both projects from the typecheck script', async () => {

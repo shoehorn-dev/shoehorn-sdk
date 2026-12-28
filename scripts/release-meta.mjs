@@ -1,9 +1,8 @@
-// What a release of this package is called on npm and on GitHub. The publish workflow runs this
+// What a release of this package is called on JSR and on GitHub. The publish workflow runs this
 // file with the release tag and appends what it prints to the step's outputs.
 //
-// A version without a prerelease part goes under npm's `latest`. A prerelease goes under the name
-// its version carries (0.8.0-beta.1 goes under `beta`). It goes under `next` when it carries no
-// name, or one that would move the tag people install from, or one npm reads as a version.
+// JSR publishes the name and version in jsr.json. The workspace tools and the CLI read
+// package.json, so the two have to agree.
 //
 // The SDK's version follows Shoehorn's: `^0.8.0` is the SDK for Shoehorn 0.8, and the range that
 // `shoehorn addon init` writes counts on it. A version with another major or minor than the
@@ -21,7 +20,7 @@ const SHOEHORN_VERSION_FILE = 'src/testing/shoehorn-version.ts';
  * @param {string} tag the release tag, which has to be `v` and that version
  * @param {string} [shoehornVersion] the Shoehorn this SDK describes. Given, the version has to
  *   have its major and minor.
- * @returns {{ version: string, distTag: string, prerelease: boolean }}
+ * @returns {{ version: string, prerelease: boolean }}
  */
 export function releaseMeta(version, tag, shoehornVersion) {
   const parts = VERSION.exec(version);
@@ -42,18 +41,16 @@ export function releaseMeta(version, tag, shoehornVersion) {
       );
     }
   }
-  const pre = parts[4];
-  if (pre === undefined) {
-    return { version, distTag: 'latest', prerelease: false };
-  }
-  const name = pre.split('.')[0].toLowerCase();
-  const usable = /^[a-z][a-z0-9-]*$/.test(name) && name !== 'latest' && !/^v\d/.test(name);
-  return { version, distTag: usable ? name : 'next', prerelease: true };
+  return { version, prerelease: parts[4] !== undefined };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    const jsr = JSON.parse(readFileSync('jsr.json', 'utf8'));
+    if (jsr.name !== pkg.name || jsr.version !== pkg.version) {
+      throw new Error(`jsr.json says ${jsr.name}@${jsr.version} and package.json says ${pkg.name}@${pkg.version}: JSR would publish the first`);
+    }
     // Read from the source, so the step needs no build.
     const source = existsSync(SHOEHORN_VERSION_FILE) ? readFileSync(SHOEHORN_VERSION_FILE, 'utf8') : '';
     const shoehorn = /SHOEHORN_VERSION = '([^']+)'/.exec(source)?.[1];
@@ -61,7 +58,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       throw new Error(`${SHOEHORN_VERSION_FILE} doesn't say which Shoehorn this SDK is for`);
     }
     const meta = releaseMeta(pkg.version, process.argv[2] ?? '', shoehorn);
-    process.stdout.write(`name=${pkg.name}\nversion=${meta.version}\ndist_tag=${meta.distTag}\nprerelease=${meta.prerelease}\n`);
+    process.stdout.write(`name=${pkg.name}\nversion=${meta.version}\nprerelease=${meta.prerelease}\n`);
   } catch (err) {
     process.stderr.write(`::error::${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);

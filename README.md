@@ -1,6 +1,6 @@
 # @shoehorn-dev/addon-sdk
 
-[![npm](https://img.shields.io/npm/v/@shoehorn-dev/addon-sdk)](https://www.npmjs.com/package/@shoehorn-dev/addon-sdk)
+[![JSR](https://jsr.io/badges/@shoehorn-dev/addon-sdk)](https://jsr.io/@shoehorn-dev/addon-sdk)
 
 SDK for building Shoehorn addons. Provides TypeScript types, UI styling, component helpers, HTML utilities, and testing mocks.
 
@@ -25,7 +25,7 @@ After publishing, give the addon its settings and secrets: see [Set up an addon 
 
 ### A complete example
 
-[`examples/jira-sync`](./examples/jira-sync) is a whole addon to read next to your own: a sync, config and secrets, and routes.
+[`examples/jira-sync`](https://github.com/shoehorn-dev/shoehorn-sdk/tree/main/examples/jira-sync) is a whole addon to read next to your own: a sync, config and secrets, and routes.
 
 ---
 
@@ -40,6 +40,7 @@ my-addon/
   tsconfig.json
   esbuild.config.mjs
   .gitignore
+  .npmrc              # Where npm finds the SDK
   src/
     index.ts          # Backend entry (runs in QuickJS sandbox)
     index.test.ts     # Unit tests
@@ -55,6 +56,12 @@ my-addon/
 node_modules/
 dist/
 *.tgz
+```
+
+`.npmrc` tells npm where the SDK is. It's on [JSR](https://jsr.io/@shoehorn-dev/addon-sdk), not on npm's own registry. Commit this file:
+
+```ini
+@jsr:registry=https://npm.jsr.io
 ```
 
 ### 2. Create `manifest.json`
@@ -151,7 +158,7 @@ Fields that used to be accepted and did nothing are refused too, each with its r
     "test": "vitest run"
   },
   "devDependencies": {
-    "@shoehorn-dev/addon-sdk": "^0.8.0",
+    "@shoehorn-dev/addon-sdk": "npm:@jsr/shoehorn-dev__addon-sdk@^0.8.0",
     "esbuild": "^0.28.0",
     "typescript": "^5.9.0",
     "vitest": "^4.1.0"
@@ -159,7 +166,7 @@ Fields that used to be accepted and did nothing are refused too, each with its r
 }
 ```
 
-The SDK's version follows Shoehorn's: `^0.8.0` is the SDK for Shoehorn 0.8.
+The SDK's version follows Shoehorn's: `^0.8.0` is the SDK for Shoehorn 0.8. The `npm:@jsr/...` part is how npm installs a JSR package. In your code the SDK is `@shoehorn-dev/addon-sdk`.
 
 ### 4. Create `tsconfig.json`
 
@@ -177,9 +184,12 @@ The SDK's version follows Shoehorn's: `^0.8.0` is the SDK for Shoehorn 0.8.
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
+  "files": ["node_modules/@shoehorn-dev/addon-sdk/globals.d.ts"],
   "include": ["src"]
 }
 ```
+
+`files` names the SDK's `globals.d.ts`, which declares `ctx` and the few other globals the sandbox has. Without that line TypeScript doesn't know `ctx`.
 
 `lib` without the DOM and an empty `types` keep browser and Node APIs out of the type check, because the sandbox has neither. A project that also has a frontend entry needs the DOM for that file, in a second `tsconfig`. `examples/jira-sync` has both: `tsconfig.json` for the backend and its tests, `tsconfig.frontend.json` for the rest, and `npm run typecheck` runs the two.
 
@@ -222,7 +232,7 @@ if (watch) {
 
 ### 6. Write the backend (`src/index.ts`)
 
-The backend runs in a QuickJS sandbox. The runtime provides a global `ctx` object with logging, config, HTTP, entities, and secrets. The SDK types this automatically via ambient declarations.
+The backend runs in a QuickJS sandbox. The runtime provides a global `ctx` object with logging, config, HTTP, entities, and secrets. The SDK's `globals.d.ts` has its type, and `tsconfig.json` names that file.
 
 ```typescript
 import type { RouteRequest, RouteResponse, SyncResult } from '@shoehorn-dev/addon-sdk/backend';
@@ -315,7 +325,7 @@ Key rules:
 - **No `ctx` at the top of the file** - Top-level code also runs when the addon is published or loaded, to find its handlers, and there is no `ctx` then. A bundle that uses `ctx` there is refused with an error that names the line. Use it inside your handlers
 - **Strict mode** - The bundle runs as one script in strict mode, not as a module
 - **`export` your functions** - The runtime looks for `sync` and `handleRoute` on the global scope. It checks for `handleRoute` and `handleWebhook` when it loads your addon, by running the bundle's top-level code without `ctx`. A call to one your bundle doesn't define gets a `404` and nothing runs
-- **`ctx` is global** - No need to import it; the SDK provides ambient types
+- **`ctx` is global** - No need to import it. Its type comes from the SDK's `globals.d.ts`, which `tsconfig.json` names
 - **HTTP is synchronous** - `ctx.http.request()` blocks and returns the response, so there's nothing to await
 - **Handlers can be `async`** - From Shoehorn 0.8.0 `sync`, `handleRoute` and `handleWebhook` can return a promise. Shoehorn waits for it, up to the run's time limit, and a rejection counts as a failed run. Earlier versions answer with an empty response and lose the error
 - **Report a failed sync, don't throw** - Return `{ success: false, message }` when the other system is down or refuses you. From Shoehorn 0.8.0 the run is kept as failed with your message, and the next one still runs. Five scheduled syncs in a row that throw or run out of time switch the addon off
@@ -650,7 +660,7 @@ All commands use the `shoehorn` CLI. Install it from the [CLI releases](https://
 |---------|-------------|
 | `shoehorn addon init <name>` | Scaffold a new addon project (default `--tier scripted`) |
 | `shoehorn addon init <name> --tier <tier>` | Scaffold with a specific tier (`declarative`, `scripted`) |
-| `shoehorn addon init <name> --sdk <path>` | Scaffold against an SDK on disk, a folder or a tarball, in place of the one on npm |
+| `shoehorn addon init <name> --sdk <path>` | Scaffold against an SDK on disk, a folder or a tarball, in place of the one on JSR |
 | `shoehorn addon build` | Build the addon (produces `dist/addon.js`) |
 | `shoehorn addon dev` | Rebuild on every change, until Ctrl+C |
 | `shoehorn addon validate` | Check `manifest.json`, and `dist/addon.js` if it's built, as publishing would, and store nothing. Needs Shoehorn 0.8.0 |
@@ -1027,11 +1037,19 @@ While the SDK is a preview:
 
 ## Installation
 
+The SDK is on [JSR](https://jsr.io/@shoehorn-dev/addon-sdk). A project from `shoehorn addon init` is set up for it, and `npm install` is all it needs. In a project of your own:
+
 ```bash
-npm install @shoehorn-dev/addon-sdk@^0.8.0
+npx jsr add --save-dev @shoehorn-dev/addon-sdk@^0.8.0
 ```
 
-Below 1.0, npm's `^` stays within one minor, which keeps you on the SDK for Shoehorn 0.8.
+That adds the SDK to `package.json` and JSR's registry to `.npmrc`. Then name `globals.d.ts` in `tsconfig.json`, as in [step 4](#4-create-tsconfigjson).
+
+Until 0.8.0 is out there are only previews, and `^0.8.0` doesn't match them. Name the version to try one: `@shoehorn-dev/addon-sdk@0.8.0-preview.1`. A preview can change before 0.8.0.
+
+Below 1.0, `^` stays within one minor, which keeps you on the SDK for Shoehorn 0.8.
+
+If your network only lets npm reach an internal registry, that registry has to mirror `https://npm.jsr.io`. Point the `@jsr` line in `.npmrc` at it.
 
 ## Subpath Imports
 
@@ -1056,7 +1074,7 @@ Type definitions for the `ctx` global available in addon backend code (QuickJS s
 ```typescript
 import type { AddonContext, RouteRequest, RouteResponse, SyncResult } from '@shoehorn-dev/addon-sdk/backend';
 
-// The ctx global is typed automatically via ambient declaration
+// ctx is a global. globals.d.ts has its type
 function handleSync(): SyncResult {
   const apiKey = ctx.secrets.get('api_key');
   const baseUrl = ctx.config.get('base_url');

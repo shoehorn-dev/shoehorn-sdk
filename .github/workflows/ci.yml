@@ -49,10 +49,18 @@ jobs:
       - name: Verify package contents
         run: npm pack --dry-run
 
-      # The example asks npm for the SDK of its Shoehorn version, which this commit may not be
+      # The example asks for the SDK of its Shoehorn version, which this commit may not be
       # yet. Here it gets the SDK as this commit packs it.
       - name: Pack the SDK
         run: npm pack --pack-destination "$RUNNER_TEMP"
+
+      # What JSR refuses shows here, not at the release.
+      - name: Try the publish to JSR
+        run: |
+          rm -rf "$RUNNER_TEMP/unpacked" && mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "$RUNNER_TEMP"/shoehorn-dev-addon-sdk-*.tgz -C "$RUNNER_TEMP/unpacked" --strip-components=1
+          cd "$RUNNER_TEMP/unpacked"
+          npx --yes jsr@0.16.1 publish --dry-run --allow-dirty
 
       - name: Install the example against this SDK
         working-directory: examples/jira-sync

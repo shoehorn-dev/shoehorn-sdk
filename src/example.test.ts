@@ -1,13 +1,13 @@
 // @vitest-environment node
 //
-// examples/jira-sync ships in this package, and people start from it. It is the reference addon
+// People start from examples/jira-sync. It is the reference addon
 // of shoehorn-addons, copied by `npm run example:pull`: one addon, developed and tested in one
 // place. An earlier copy here went its own way and failed against Jira Cloud (SDK-035).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { currentFiles, EXAMPLE_GITIGNORE, exampleFiles, SDK_PACKAGE, sdkRange } from '../scripts/example-files.mjs';
+import { currentFiles, EXAMPLE_GITIGNORE, EXAMPLE_NPMRC, exampleFiles, SDK_PACKAGE, sdkRange } from '../scripts/example-files.mjs';
 import { SHOEHORN_VERSION } from './testing/shoehorn-version.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,11 +16,14 @@ const source = join(root, '..', 'shoehorn-addons', 'jira-sync');
 const hasSource = existsSync(join(source, 'manifest.json'));
 
 describe('examples/jira-sync', () => {
-  it('installs this SDK from npm, in the range for this Shoehorn', () => {
+  it('installs this SDK from JSR under its own name, in the range for this Shoehorn', () => {
     const pkg = JSON.parse(readFileSync(join(example, 'package.json'), 'utf8')) as { devDependencies: Record<string, string> };
 
-    expect(sdkRange(SHOEHORN_VERSION)).toBe('^0.8.0');
+    expect(sdkRange(SHOEHORN_VERSION)).toBe('npm:@jsr/shoehorn-dev__addon-sdk@^0.8.0');
     expect(pkg.devDependencies[SDK_PACKAGE]).toBe(sdkRange(SHOEHORN_VERSION));
+    // Without this line npm looks for @jsr packages on its own registry, and finds none.
+    expect(EXAMPLE_NPMRC).toBe('@jsr:registry=https://npm.jsr.io\n');
+    expect(readFileSync(join(example, '.npmrc'), 'utf8').replaceAll('\r\n', '\n')).toBe(EXAMPLE_NPMRC);
   });
 
   it('comes with its tests, and with nothing that invites a secret into a file', () => {

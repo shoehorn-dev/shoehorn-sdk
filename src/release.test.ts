@@ -1,10 +1,9 @@
 // @vitest-environment node
 //
 // The publish workflow can't be run from a developer's machine. These tests hold what can be:
-// the script that says which npm dist-tag a version goes under, and the defects an audit found in
-// the workflow (SDK-101). A manual run published whatever branch it was started on. A prerelease
-// had no dist-tag. The tag was pushed without credentials. The release the workflow made started
-// the workflow again, for a version npm already had.
+// the script that reads the release, and the defects an audit found in the workflow (SDK-101). A
+// manual run published whatever branch it was started on. The tag was pushed without credentials.
+// The release the workflow made started the workflow again, for a version that was out already.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,46 +43,18 @@ const jobsOf = (file: string): Record<string, Job> =>
   (parse(read('.github', 'workflows', file)) as { jobs: Record<string, Job> }).jobs;
 
 describe('releaseMeta', () => {
+  // JSR has no dist-tags: it leaves every version with a prerelease part out of `latest` and out
+  // of ranges by itself.
   it.each([
-    ['0.8.0', 'latest', false],
-    ['1.0.0', 'latest', false],
-    ['10.20.30', 'latest', false],
-    ['0.8.0-beta.0', 'beta', true],
-    ['0.2.0-beta.0', 'beta', true],
-    ['1.0.0-rc.2', 'rc', true],
-    ['0.9.0-alpha', 'alpha', true],
-    ['0.9.0-Beta.1', 'beta', true],
-    ['0.9.0-preview.3', 'preview', true],
-    // No name to go by, or one that would move a tag people install from: these go under `next`.
-    ['1.0.0-0', 'next', true],
-    ['1.0.0-1.2', 'next', true],
-    ['1.0.0-latest.1', 'next', true],
-    ['1.0.0-v2.1', 'next', true],
-  ])('%s goes under %s', (version, distTag, prerelease) => {
-    expect(releaseMeta(version, `v${version}`)).toEqual({ version, distTag, prerelease });
-  });
-
-  it('never puts a prerelease under latest, and always puts a release there', () => {
-    const names = ['alpha', 'beta', 'rc', 'next', 'latest', 'LATEST', '0', '7', 'x-y', 'v1'];
-    for (const major of [0, 1, 12]) {
-      for (const minor of [0, 8]) {
-        for (const patch of [0, 3]) {
-          const plain = `${major}.${minor}.${patch}`;
-          expect(releaseMeta(plain, `v${plain}`).distTag).toBe('latest');
-          for (const name of names) {
-            for (const tail of ['', '.0', '.1.2']) {
-              const version = `${plain}-${name}${tail}`;
-              const meta = releaseMeta(version, `v${version}`);
-              expect(meta.prerelease, version).toBe(true);
-              expect(meta.distTag.toLowerCase(), version).not.toBe('latest');
-              expect(meta.distTag, version).toMatch(/^[a-z][a-z0-9-]*$/);
-              // A dist-tag that reads as a version range is refused by npm.
-              expect(meta.distTag, version).not.toMatch(/^v?\d/);
-            }
-          }
-        }
-      }
-    }
+    ['0.8.0', false],
+    ['10.20.30', false],
+    ['0.8.0-beta.0', true],
+    ['1.0.0-rc.2', true],
+    ['0.9.0-alpha', true],
+    ['1.0.0-0', true],
+    ['1.0.0-latest.1', true],
+  ])('%s is a prerelease: %s', (version, prerelease) => {
+    expect(releaseMeta(version, `v${version}`)).toEqual({ version, prerelease });
   });
 
   it.each([
@@ -138,10 +109,11 @@ describe('scripts/release-meta.mjs, as the workflow runs it', () => {
   // A checkout with this package at a version of our choosing, for a Shoehorn of our choosing.
   const checkouts: string[] = [];
   afterAll(() => checkouts.forEach(dir => rmSync(dir, { recursive: true, force: true })));
-  function checkout(version: string, shoehorn: string | null): string {
+  function checkout(version: string, shoehorn: string | null, jsr: unknown = { name: pkg.name, version }): string {
     const dir = mkdtempSync(join(tmpdir(), 'sdk-release-'));
     checkouts.push(dir);
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: pkg.name, version }));
+    if (jsr !== null) writeFileSync(join(dir, 'jsr.json'), JSON.stringify(jsr));
     if (shoehorn !== null) {
       mkdirSync(join(dir, 'src', 'testing'), { recursive: true });
       writeFileSync(join(dir, 'src', 'testing', 'shoehorn-version.ts'), `export const SHOEHORN_VERSION = '${shoehorn}';\n`);
@@ -154,7 +126,7 @@ describe('scripts/release-meta.mjs, as the workflow runs it', () => {
 
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
-    expect(result.stdout.replaceAll('\r\n', '\n')).toBe(`name=${pkg.name}\nversion=0.8.1-beta.2\ndist_tag=beta\nprerelease=true\n`);
+    expect(result.stdout.replaceAll('\r\n', '\n')).toBe(`name=${pkg.name}\nversion=0.8.1-beta.2\nprerelease=true\n`);
   });
 
   it("fails the step when the version isn't the Shoehorn the SDK describes", () => {
@@ -182,7 +154,7 @@ describe('scripts/release-meta.mjs, as the workflow runs it', () => {
     if (follows) {
       const meta = releaseMeta(pkg.version, `v${pkg.version}`, SHOEHORN_VERSION);
       expect(result.stdout.replaceAll('\r\n', '\n')).toBe(
-        `name=${pkg.name}\nversion=${meta.version}\ndist_tag=${meta.distTag}\nprerelease=${meta.prerelease}\n`,
+        `name=${pkg.name}\nversion=${meta.version}\nprerelease=${meta.prerelease}\n`,
       );
     } else {
       expect(result.stderr).toContain(`this SDK describes Shoehorn ${SHOEHORN_VERSION}`);
@@ -196,6 +168,20 @@ describe('scripts/release-meta.mjs, as the workflow runs it', () => {
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain('::error::');
     expect(result.stderr).toContain('v0.8.0');
+  });
+
+  // JSR publishes the version in jsr.json. Everything else here reads package.json's.
+  it.each([
+    ['another version', { name: pkg.name, version: '0.8.1' }],
+    ['another name', { name: '@shoehorn-dev/sdk', version: '0.8.0' }],
+    ['no jsr.json', null],
+  ])('fails when jsr.json has %s', (_what, jsr) => {
+    const result = run('v0.8.0', checkout('0.8.0', '0.8.0', jsr));
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('::error::');
+    expect(result.stderr).toContain('jsr.json');
   });
 
   it('fails without a tag', () => {
@@ -240,16 +226,29 @@ describe('.github/workflows/publish.yml', () => {
     expect(build).toMatch(/if: github\.event_name == 'workflow_dispatch'\n\s+env:\n\s+TAG: \$\{\{ inputs\.tag \}\}\n\s+run: \|\n\s+at="\$\(git rev-parse -q --verify "refs\/tags\/\$TAG\^\{commit\}" \|\| true\)"\n\s+if \[ -n "\$at" \] && \[ "\$at" != "\$GITHUB_SHA" \]; then\n\s+echo "::error::[^\n]*"\n\s+exit 1/);
   });
 
-  it('takes the dist-tag from the version, so a prerelease never becomes latest', () => {
-    expect(build).toContain('node scripts/release-meta.mjs "$TAG" >> "$GITHUB_OUTPUT"');
-    expect(build).toContain('dist_tag: ${{ steps.meta.outputs.dist_tag }}');
-    expect(publish).toContain('DIST_TAG: ${{ needs.build.outputs.dist_tag }}');
-    expect(publish).toMatch(/npm publish "package\/\$TARBALL" --provenance --access public --tag "\$DIST_TAG" --ignore-scripts/);
+  it('publishes to JSR with the tool pinned to a version, and not to npm', () => {
+    expect(publish).toMatch(/npx --yes jsr@\d+\.\d+\.\d+ publish --allow-dirty\n/);
+    expect(workflow).not.toContain('npm publish');
+    expect(workflow).not.toContain('registry-url');
+    // Without this the package could still go to npm from somebody's machine.
+    expect((JSON.parse(read('package.json')) as { private?: boolean }).private).toBe(true);
+    // Types a consumer can't get would go out with a warning.
+    expect(workflow).not.toContain('--allow-slow-types');
   });
 
-  it('skips a version npm already has, so a second run for the same release is harmless', () => {
-    expect(build).toContain('npm view "$NAME@$VERSION" version');
-    expect(build).toContain('published: ${{ steps.npm.outputs.published }}');
+  it('tries the publish on the packed files before the job that has the token', () => {
+    expect(build).toMatch(/npx --yes jsr@\d+\.\d+\.\d+ publish --dry-run --allow-dirty\n/);
+    const tool = (text: string): string | undefined => /jsr@(\d+\.\d+\.\d+)/.exec(text)?.[1];
+    expect(tool(build)).toBe(tool(publish));
+    expect(tool(workflowText('ci.yml'))).toBe(tool(publish));
+  });
+
+  it('skips a version JSR already has, and stops when JSR gives no answer', () => {
+    expect(build).toContain('https://jsr.io/$NAME/${VERSION}_meta.json');
+    expect(build).toContain('published: ${{ steps.jsr.outputs.published }}');
+    expect(build).toMatch(/200\)[^\n]*\n(?:[^\n]*\n)*?[^\n]*published=true/);
+    expect(build).toMatch(/404\)[^\n]*published=false/);
+    expect(build).toMatch(/\*\)\n[^\n]*::error::[^\n]*\n\s+exit 1/);
     expect(publish).toMatch(/\n    if: needs\.build\.outputs\.published != 'true'\n/);
   });
 
@@ -261,18 +260,18 @@ describe('.github/workflows/publish.yml', () => {
     expect(build).toContain('persist-credentials: false');
   });
 
-  it('makes the GitHub release after the package is on npm, and only in a manual run', () => {
+  it('makes the GitHub release after the package is on JSR, and only in a manual run', () => {
     expect(release).toMatch(/\n    if: always\(\) && github\.event_name == 'workflow_dispatch' && needs\.build\.result == 'success' && \(needs\.publish\.result == 'success' \|\| needs\.publish\.result == 'skipped'\)\n/);
     expect(release).toContain('gh release create "$TAG"');
     expect(release).toContain('gh release view "$TAG"');
   });
 
   // SEC-4: whatever is in the dependency tree runs in the build job, at install and in the tests.
-  // It must not run where npm will hand out a token to publish with.
-  it('lets only the publish job ask npm for a token, and runs nothing of the repository there', () => {
+  // It must not run where JSR takes the job's token to publish with.
+  it('lets only the publish job ask for a token, and runs nothing of the repository there', () => {
     expect(workflow.match(/id-token: write/g)).toHaveLength(1);
     expect(publish).toMatch(/\n    permissions:\n      id-token: write\n/);
-    expect(publish).toMatch(/\n    environment: npm-publish\n/);
+    expect(publish).toMatch(/\n    environment: jsr-publish\n/);
     expect(build).not.toContain('environment:');
     expect(workflow).toMatch(/\npermissions:\n  contents: read\n\n/);
 
@@ -299,12 +298,12 @@ describe('.github/workflows/publish.yml', () => {
     expect(release).toMatch(/\n    permissions: \{\}\n/);
   });
 
-  it('refuses to publish from a private repository, where npm makes no provenance', () => {
+  it('refuses to publish from a private repository, which the package links to', () => {
     expect(build).toMatch(/if: github\.event\.repository\.private\n\s+run: \|\n\s+echo "::error::[^\n]*public[^\n]*"\n\s+exit 1/);
   });
 });
 
-// What gates a release (W8.4): nothing is packed, and nothing reaches npm, before the type check
+// What gates a release (W8.4): nothing is packed, and nothing reaches JSR, before the type check
 // and the whole suite have run on the commit. These read the workflow as GitHub does, so a step
 // that is commented out, skipped by a condition or allowed to fail doesn't count.
 describe('what a workflow runs before it packs', () => {
@@ -342,7 +341,7 @@ describe('what a workflow runs before it packs', () => {
     expect(jobs.release?.needs).toEqual(['build', 'publish']);
     const runs = (jobs.publish?.steps ?? []).map(step => step.run ?? '').join('\n');
     expect(runs).not.toMatch(/npm (ci|install|run|test|pack)\b/);
-    expect(runs).toMatch(/npm publish /);
+    expect(runs).toMatch(/jsr@\S+ publish /);
   });
 });
 
@@ -358,10 +357,10 @@ describe('the workflows', () => {
     }
   });
 
-  it('ci.yml builds the example against this SDK, not one from npm, and runs its tests', () => {
+  it('ci.yml builds the example against this SDK, not a released one, and runs its tests', () => {
     const ci = workflowText('ci.yml');
 
-    // The example has no lock file and asks npm for a version of the SDK this commit may not be.
+    // The example has no lock file and asks for a version of the SDK this commit may not be.
     expect(ci).not.toMatch(/working-directory: examples\/jira-sync\n\s+run: npm ci/);
     expect(ci).toContain('npm pack --pack-destination "$RUNNER_TEMP"');
     expect(ci).toMatch(/working-directory: examples\/jira-sync\n\s+run: npm install --no-save --no-audit --no-fund "\$RUNNER_TEMP"\/shoehorn-dev-addon-sdk-\*\.tgz/);

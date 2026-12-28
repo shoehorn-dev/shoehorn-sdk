@@ -37,6 +37,9 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ### Changed
 
+- The SDK is on [JSR](https://jsr.io/@shoehorn-dev/addon-sdk). Install it with `npx jsr add --save-dev @shoehorn-dev/addon-sdk`. Imports stay the same.
+- The types of `ctx` and the sandbox's other globals are in `globals.d.ts`. Name it in your `tsconfig.json`: `"files": ["node_modules/@shoehorn-dev/addon-sdk/globals.d.ts"]`. They used to come with an import from the backend entry point.
+- `examples/jira-sync` is no longer in the package. It's in the [repository](https://github.com/shoehorn-dev/shoehorn-sdk/tree/main/examples/jira-sync).
 - `examples/jira-sync` is the reference addon from shoehorn-addons, copied file for file by `npm run example:pull`, with its tests. It pages through Jira, goes on with a large project in the next run, removes what is gone from Jira, and reports Jira's failures as failed runs. The copy that shipped before failed against Jira Cloud.
 - `createMockCtx()` needs your `manifest` (`manifest.json`, parsed) and throws without one. The addon's slug, version and tier come from it.
 - The mock throws for a request you registered no answer for, and names the method and URL. It used to answer an empty 200, which hid a typo in a URL.

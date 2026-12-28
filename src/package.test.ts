@@ -43,6 +43,16 @@ describe('jsr.json', () => {
     expect(jsr.publish.exclude).toEqual(expect.arrayContaining(['src/**/*.test.ts', 'src/**/__fixtures__']));
   });
 
+  // It named files under dist/, which a package from JSR doesn't have.
+  it('has every file ADDON_GUIDE.md sends a reader to', () => {
+    const named = [...read('ADDON_GUIDE.md').matchAll(/^- `([\w./-]+\.(?:ts|json))`:/gm)].map(m => m[1]!);
+    expect(named.length).toBeGreaterThanOrEqual(5);
+    for (const file of named) {
+      expect(existsSync(join(root, file)), file).toBe(true);
+      expect(jsr.publish.include.some(i => file === i || file.startsWith(`${i}/`)), `${file} isn't published`).toBe(true);
+    }
+  });
+
   it('is in the packed files, which are what the publish job sends', () => {
     expect(pkg.files).toEqual(expect.arrayContaining(['jsr.json', 'src']));
   });

@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   check:
-    runs-on: shoehorn-builder
+    # Never a self-hosted runner: a pull request from a fork runs its own code here.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       matrix:
@@ -31,7 +32,7 @@ jobs:
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version: ${{ matrix.node-version }}
-          package-manager-cache: false
+          cache: 'npm'
           check-latest: true
 
       - name: Install dependencies

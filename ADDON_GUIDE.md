@@ -16,12 +16,12 @@ The file's top-level code runs on every call, and once more when the addon is pu
 
 ## Where the facts are
 
-Read the declarations. They are what the installed version does.
+Read these files in the SDK's folder. They are what the installed version does.
 
-- `dist/backend/types.d.ts`: every `ctx` call, what it returns, what it throws.
-- `dist/backend/limits.d.ts`: every limit as `LIMITS.<name>`, with what happens when the addon reaches it.
-- `dist/backend/errors.d.ts`: the codes an error from `ctx` carries, and `isAddonError()`.
-- `dist/testing/index.d.ts`: `createMockCtx()` and what it gives a test.
+- `src/backend/types.ts`: every `ctx` call, what it returns, what it throws.
+- `src/backend/limits.ts`: every limit as `LIMITS.<name>`, with what happens when the addon reaches it.
+- `src/backend/errors.ts`: the codes an error from `ctx` carries, and `isAddonError()`.
+- `src/testing/mock-ctx.ts`: `createMockCtx()` and what it gives a test.
 - `manifest.schema.json`: every field of the manifest. A field it doesn't have is refused when the addon is published.
 
 ## The sandbox

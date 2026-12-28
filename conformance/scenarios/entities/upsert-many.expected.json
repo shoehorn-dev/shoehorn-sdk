@@ -1,0 +1,54 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "namesAfter": [
+      "A",
+      "B",
+      "C changed"
+    ],
+    "result": {
+      "created": 1,
+      "failed": [
+        {
+          "code": "VALIDATION",
+          "error": "an earlier entity in this call has the same serviceId",
+          "index": 3,
+          "serviceId": "conformance:a"
+        },
+        {
+          "code": "VALIDATION",
+          "error": "entity serviceId \"elsewhere:d\" must start with \"conformance:\", as in \"conformance:item-1\"",
+          "index": 4,
+          "serviceId": "elsewhere:d"
+        },
+        {
+          "code": "VALIDATION",
+          "error": "entity name is required",
+          "index": 5,
+          "serviceId": "conformance:e"
+        },
+        {
+          "code": "VALIDATION",
+          "error": "entity serviceId is required",
+          "index": 6,
+          "serviceId": ""
+        },
+        {
+          "code": "VALIDATION",
+          "error": "entity serviceId is required",
+          "index": 7,
+          "serviceId": ""
+        },
+        {
+          "code": "VALIDATION",
+          "error": "addons can't write team entities; teams come from your identity provider or Admin > People & Access > Teams",
+          "index": 8,
+          "serviceId": "conformance:f"
+        }
+      ],
+      "unchanged": 1,
+      "updated": 1
+    }
+  }
+}

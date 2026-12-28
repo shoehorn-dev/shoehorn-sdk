@@ -1,0 +1,9 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "atTheLimit": "stored",
+    "fewerCharactersButMoreBytes": "threw: VALIDATION: ctx.state: the value of \"big\" is 80002 bytes as JSON, and 65536 is the most",
+    "oneByteOver": "threw: VALIDATION: ctx.state: the value of \"big\" is 65537 bytes as JSON, and 65536 is the most"
+  }
+}

@@ -1,20 +1,21 @@
 {
   "name": "@shoehorn-dev/addon-sdk",
-  "version": "0.2.0-beta.0",
+  "version": "0.8.0-preview.1",
   "description": "SDK for building Shoehorn addons - types, UI helpers, and testing utilities",
+  "private": true,
   "type": "module",
   "sideEffects": false,
   "packageManager": "npm@11.10.1",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/shoehorn-dev/sdk.git"
+    "url": "git+https://github.com/shoehorn-dev/shoehorn-sdk.git"
   },
-  "homepage": "https://github.com/shoehorn-dev/sdk#readme",
+  "homepage": "https://github.com/shoehorn-dev/shoehorn-sdk#readme",
   "bugs": {
-    "url": "https://github.com/shoehorn-dev/sdk/issues"
+    "url": "https://github.com/shoehorn-dev/shoehorn-sdk/issues"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "exports": {
     ".": {
@@ -32,28 +33,34 @@
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
-    }
+    },
+    "./manifest.schema.json": "./manifest.schema.json"
   },
   "files": [
     "dist",
-    "examples",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/__fixtures__",
+    "globals.d.ts",
+    "jsr.json",
+    "manifest.schema.json",
+    "ADDON_GUIDE.md",
     "README.md",
     "changelog.md",
     "LICENSE"
   ],
-  "publishConfig": {
-    "access": "public",
-    "registry": "https://registry.npmjs.org/"
-  },
   "scripts": {
     "build": "tsc",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && tsc -p tsconfig.test.json",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "prepack": "npm run clean && npm run build",
-    "pack:check": "npm pack --dry-run"
+    "pack:check": "npm pack --dry-run",
+    "conformance:pull": "node scripts/conformance-pull.mjs",
+    "example:pull": "node scripts/example-pull.mjs",
+    "schema:pull": "node scripts/schema-pull.mjs"
   },
   "keywords": [
     "shoehorn",
@@ -63,8 +70,10 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "typescript": "^6.0.2",
+    "@types/node": "^26.6.12",
     "happy-dom": "^21.0.4",
-    "vitest": "^5.1.2"
+    "typescript": "^6.0.2",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }

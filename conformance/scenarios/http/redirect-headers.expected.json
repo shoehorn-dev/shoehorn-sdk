@@ -1,0 +1,83 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "",
+      "headers": {
+        "accept": "application/json",
+        "authorization": "Bearer abc",
+        "cookie": "session=1",
+        "x-api-key": "key-1"
+      },
+      "method": "GET",
+      "url": "https://api.example.com/moved"
+    },
+    {
+      "body": "",
+      "headers": {
+        "accept": "application/json",
+        "authorization": "Bearer abc",
+        "cookie": "session=1",
+        "x-api-key": "key-1"
+      },
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {
+        "accept": "application/json",
+        "authorization": "Bearer abc",
+        "cookie": "session=1",
+        "x-api-key": "key-1"
+      },
+      "method": "GET",
+      "url": "https://api.example.com/to-files"
+    },
+    {
+      "body": "",
+      "headers": {
+        "accept": "application/json",
+        "x-api-key": "key-1"
+      },
+      "method": "GET",
+      "url": "https://files.example.com/v1/report"
+    },
+    {
+      "body": "{\"n\":1}",
+      "headers": {
+        "content-type": "application/json",
+        "x-api-key": "key-1"
+      },
+      "method": "POST",
+      "url": "https://api.example.com/see-other"
+    },
+    {
+      "body": "",
+      "headers": {
+        "x-api-key": "key-1"
+      },
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "{\"n\":2}",
+      "headers": {
+        "content-type": "application/json",
+        "x-api-key": "key-1"
+      },
+      "method": "POST",
+      "url": "https://api.example.com/repeat"
+    },
+    {
+      "body": "{\"n\":2}",
+      "headers": {
+        "content-type": "application/json",
+        "x-api-key": "key-1"
+      },
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    }
+  ],
+  "result": "sent"
+}

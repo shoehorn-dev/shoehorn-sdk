@@ -1,0 +1,13 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "iso": "2026-01-02T03:04:05.678Z",
+    "isoOfAWholeSecond": "2026-01-02T03:04:05.000Z",
+    "json": "{\"at\":\"2026-01-02T03:04:05.000Z\"}",
+    "minutesFromUtc": 0,
+    "parsed": 1767323045000,
+    "parsedDateOnly": 1767312000000,
+    "typeOfNow": "number"
+  }
+}

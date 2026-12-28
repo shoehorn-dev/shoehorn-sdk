@@ -1,0 +1,9 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "id": "conformance",
+    "tier": "scripted",
+    "version": "1.2.3"
+  }
+}

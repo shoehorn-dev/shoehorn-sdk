@@ -15,11 +15,12 @@ permissions:
 
 jobs:
   check:
-    runs-on: shoehorn-builder
+    # A public repository can't use the org's own runners.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       matrix:
-        node-version: ['20', '24']
+        node-version: ['24', '26']
 
     steps:
       - name: Checkout repository
@@ -31,7 +32,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
-          package-manager-cache: false
+          cache: 'npm'
           check-latest: true
 
       - name: Install dependencies
@@ -49,13 +50,30 @@ jobs:
       - name: Verify package contents
         run: npm pack --dry-run
 
-      - name: Install example dependencies
+      # The example asks for the SDK of its Shoehorn version, which this commit may not be
+      # yet. Here it gets the SDK as this commit packs it.
+      - name: Pack the SDK
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+
+      # What JSR refuses shows here, not at the release.
+      - name: Try the publish to JSR
+        run: |
+          rm -rf "$RUNNER_TEMP/unpacked" && mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "$RUNNER_TEMP"/shoehorn-dev-addon-sdk-*.tgz -C "$RUNNER_TEMP/unpacked" --strip-components=1
+          cd "$RUNNER_TEMP/unpacked"
+          npx --yes jsr@0.16.1 publish --dry-run --allow-dirty
+
+      - name: Install the example against this SDK
         working-directory: examples/jira-sync
-        run: npm ci
+        run: npm install --no-save --no-audit --no-fund "$RUNNER_TEMP"/shoehorn-dev-addon-sdk-*.tgz
 
       - name: Type check example
         working-directory: examples/jira-sync
         run: npm run typecheck
+
+      - name: Test example
+        working-directory: examples/jira-sync
+        run: npm test
 
       - name: Build example
         working-directory: examples/jira-sync

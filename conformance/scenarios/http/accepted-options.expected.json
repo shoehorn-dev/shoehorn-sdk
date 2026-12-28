@@ -1,0 +1,68 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "spelled Body",
+      "headers": {
+        "x-a": "1"
+      },
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    }
+  ],
+  "result": "sent"
+}

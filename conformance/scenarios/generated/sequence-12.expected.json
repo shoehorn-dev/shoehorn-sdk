@@ -1,0 +1,267 @@
+{
+  "logs": [
+    [
+      "warn",
+      "secret \"never_declared\" isn't declared in the manifest. Add it to addon.config with type \"secret\""
+    ]
+  ],
+  "requests": [],
+  "result": [
+    [
+      "entities.get conformance:taken",
+      [
+        "conformance:taken",
+        "Taken",
+        "service",
+        null,
+        null,
+        "Another source wrote it first",
+        null,
+        null,
+        null
+      ]
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"conformance:two\", name: \"One\", type: \"service\" }, { serviceId: \"conformance:taken\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }, { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }]",
+      [
+        2,
+        0,
+        0,
+        [
+          [
+            1,
+            "conformance:taken",
+            "PERMISSION_DENIED"
+          ]
+        ]
+      ]
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"conformance:two\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }, { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", description: \"With a description\", lifecycle: \"production\", tier: \"low\" }, { serviceId: \"conformance:taken\", name: \"\", type: \"service\" }]",
+      [
+        0,
+        2,
+        0,
+        [
+          [
+            2,
+            "conformance:taken",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "state.set a null",
+      "undefined"
+    ],
+    [
+      "state.get a",
+      null
+    ],
+    [
+      "entities.delete conformance:one",
+      "deleted"
+    ],
+    [
+      "config.get missing",
+      ""
+    ],
+    [
+      "state.set cursor [1,2,3]",
+      "undefined"
+    ],
+    [
+      "state.get cursor",
+      [
+        1,
+        2,
+        3
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:two\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }",
+      [
+        "unchanged",
+        [
+          "conformance:two",
+          "Two",
+          "library",
+          null,
+          null,
+          null,
+          "team-x",
+          null,
+          [
+            {
+              "name": "Docs",
+              "url": "https://docs.example.com/"
+            }
+          ]
+        ]
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:two\", name: \"One\", type: \"Service\" }",
+      [
+        "updated",
+        [
+          "conformance:two",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "entities.list",
+      [
+        5,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:taken",
+          "conformance:two",
+          "payments-api"
+        ]
+      ]
+    ],
+    [
+      "secrets.get never_declared",
+      ""
+    ],
+    [
+      "state.set a true",
+      "undefined"
+    ],
+    [
+      "state.set a 1",
+      "undefined"
+    ],
+    [
+      "entities.get conformance:two",
+      [
+        "conformance:two",
+        "One",
+        "service",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    ],
+    [
+      "state.delete a",
+      "undefined"
+    ],
+    [
+      "state.delete a",
+      "undefined"
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"\", type: \"service\" }",
+      "threw VALIDATION: entity name is required"
+    ],
+    [
+      "state.set b {\"nested\":{\"deep\":[{\"x\":null}]}}",
+      "undefined"
+    ],
+    [
+      "at the end: state",
+      [
+        [
+          "cursor",
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        [
+          "a",
+          null
+        ],
+        [
+          "b",
+          {
+            "nested": {
+              "deep": [
+                {
+                  "x": null
+                }
+              ]
+            }
+          }
+        ]
+      ]
+    ],
+    [
+      "at the end: entities",
+      [
+        null,
+        [
+          "conformance:two",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "payments-api",
+          "Payments API",
+          "service",
+          "critical",
+          "production",
+          "Takes card payments",
+          "team-payments",
+          [
+            "payments",
+            "pci"
+          ],
+          [
+            {
+              "icon": "book",
+              "name": "Runbook",
+              "url": "https://wiki.example.com/payments"
+            }
+          ]
+        ],
+        [
+          "conformance:taken",
+          "Taken",
+          "service",
+          null,
+          null,
+          "Another source wrote it first",
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "at the end: the list",
+      [
+        5,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:taken",
+          "conformance:two",
+          "payments-api"
+        ]
+      ]
+    ]
+  ]
+}

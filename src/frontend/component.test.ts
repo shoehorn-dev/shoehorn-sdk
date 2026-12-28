@@ -41,10 +41,20 @@ describe('extractPlainProps', () => {
     expect(result).toEqual({ good: 'ok' });
   });
 
-  it('uses DEFAULT_PROP_KEYS when no keys provided', () => {
-    const props: Record<string, unknown> = { entityId: 'e-1', entityType: 'service' };
-    const result = extractPlainProps(props);
-    expect(result).toEqual({ entityId: 'e-1', entityType: 'service' });
+  it('takes every key that is not Svelte-internal when no keys are given', () => {
+    const props: Record<string, unknown> = {
+      entityId: 'e-1',
+      entityType: 'service',
+      myCustomProp: 'x',
+      $$slots: {},
+      $$events: {},
+    };
+    expect(extractPlainProps(props)).toEqual({ entityId: 'e-1', entityType: 'service', myCustomProp: 'x' });
+  });
+
+  it('takes only the keys it is given', () => {
+    const props: Record<string, unknown> = { entityId: 'e-1', entityType: 'service', myCustomProp: 'x' };
+    expect(extractPlainProps(props, ['entityId', 'missing'])).toEqual({ entityId: 'e-1' });
   });
 });
 

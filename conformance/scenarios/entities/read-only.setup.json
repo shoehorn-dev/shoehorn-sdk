@@ -1,0 +1,4 @@
+{
+  "stores": true,
+  "manifest": { "addon": { "permissions": { "shoehorn": ["entities:read"] } } }
+}

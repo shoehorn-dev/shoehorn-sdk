@@ -1,0 +1,13 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "empty": "",
+    "enabled": "true",
+    "list": "[\"a\",1]",
+    "max_results": "50",
+    "nested": "{\"a\":1}",
+    "ratio": "1.5",
+    "region": "eu-north"
+  }
+}

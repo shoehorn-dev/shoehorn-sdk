@@ -1,0 +1,26 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "arrayBody": "VALIDATION: ctx.http.request: options.body has to be a string, got array. Use JSON.stringify() to send JSON",
+    "arrayHeader": "VALIDATION: ctx.http.request: header X-A has to be a string, number or boolean, got array",
+    "booleanBody": "VALIDATION: ctx.http.request: options.body has to be a string, got boolean",
+    "headersAsArray": "VALIDATION: ctx.http.request: options.headers has to be a plain object, got array",
+    "headersAsMap": "VALIDATION: ctx.http.request: options.headers has to be a plain object, got Map",
+    "headersAsText": "VALIDATION: ctx.http.request: options.headers has to be a plain object, got string",
+    "methodMissing": "VALIDATION: ctx.http.request: method has to be a string, got undefined",
+    "nanHeader": "VALIDATION: ctx.http.request: header X-A has to be a string, number or boolean, got NaN",
+    "nulInUrl": "VALIDATION: ctx.http.request: url can't hold U+0000",
+    "nullHeader": "VALIDATION: ctx.http.request: header X-A has to be a string, number or boolean, got null",
+    "numberBody": "VALIDATION: ctx.http.request: options.body has to be a string, got number",
+    "objectBody": "VALIDATION: ctx.http.request: options.body has to be a string, got object. Use JSON.stringify() to send JSON",
+    "objectHeader": "VALIDATION: ctx.http.request: header X-A has to be a string, number or boolean, got object",
+    "optionsAsArray": "VALIDATION: ctx.http.request: options has to be a plain object, got array",
+    "optionsAsNumber": "VALIDATION: ctx.http.request: options has to be a plain object, got number",
+    "optionsAsText": "VALIDATION: ctx.http.request: options has to be a plain object, got string",
+    "textTimeout": "VALIDATION: ctx.http.request: options.timeout has to be a number of seconds, got string",
+    "typedArrayBody": "VALIDATION: ctx.http.request: options.body has to be a string, got Uint8Array",
+    "urlAsObject": "VALIDATION: ctx.http.request: url has to be a string, got object",
+    "urlMissing": "VALIDATION: ctx.http.request: url has to be a string, got undefined"
+  }
+}

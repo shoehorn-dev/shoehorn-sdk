@@ -1,0 +1,43 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "cleared": [
+      "updated",
+      {
+        "name": "Full",
+        "serviceId": "conformance:full",
+        "type": "api"
+      }
+    ],
+    "full": {
+      "description": "Everything set",
+      "lifecycle": "production",
+      "links": [
+        {
+          "icon": "book",
+          "name": "Docs",
+          "url": "https://docs.example.com/full"
+        },
+        {
+          "name": "Board",
+          "url": "http://board.example.com"
+        }
+      ],
+      "name": "Full",
+      "owner": "team-payments",
+      "serviceId": "conformance:full",
+      "tags": [
+        "billing",
+        "eu"
+      ],
+      "tier": "high",
+      "type": "api"
+    },
+    "odd": {
+      "name": "Odd",
+      "serviceId": "conformance:odd",
+      "type": "library"
+    }
+  }
+}

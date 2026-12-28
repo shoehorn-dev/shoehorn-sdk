@@ -1,0 +1,22 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "{\"name\":\"Three\"}",
+      "headers": {
+        "authorization": "Bearer abc",
+        "content-type": "application/json",
+        "x-attempt": "2",
+        "x-dry-run": "false"
+      },
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    }
+  ],
+  "result": {
+    "body": {
+      "id": 3
+    },
+    "status": 201
+  }
+}

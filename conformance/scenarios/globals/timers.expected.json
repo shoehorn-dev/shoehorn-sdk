@@ -1,0 +1,10 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": [
+    "first",
+    "microtask",
+    "after 5 ms",
+    "after 30 ms"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "aKeyThatExists": "stored",
+    "afterADelete": "stored",
+    "oneTooMany": "threw: VALIDATION: ctx.state: \"key-100\" would be one key too many, and 100 is the most"
+  }
+}

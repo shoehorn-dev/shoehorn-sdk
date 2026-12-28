@@ -1,0 +1,21 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/at-the-limit"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/over-the-limit"
+    }
+  ],
+  "result": {
+    "atTheLimit": 1048576,
+    "overTheLimit": "RESPONSE_TOO_LARGE: response body size 1048577 exceeds maximum 1048576 bytes"
+  }
+}

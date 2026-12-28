@@ -1,0 +1,292 @@
+{
+  "logs": [
+    [
+      "warn",
+      "secret \"never_declared\" isn't declared in the manifest. Add it to addon.config with type \"secret\""
+    ]
+  ],
+  "requests": [],
+  "result": [
+    [
+      "state.get a",
+      null
+    ],
+    [
+      "state.set b [1,2,3]",
+      "undefined"
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"payments-api\", name: \"Two\", type: \"library\", owner: \"team-x\", description: \"With a description\", lifecycle: \"production\", tier: \"low\" }, { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }, { serviceId: \"conformance:two\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }]",
+      [
+        2,
+        0,
+        0,
+        [
+          [
+            0,
+            "payments-api",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"Comma\", type: \"service\", tags: [\"a,b\"] }",
+      "threw VALIDATION: entity tag[0] cannot contain a comma: \"a,b\""
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"payments-api\", name: \"A team\", type: \"team\" }, { serviceId: \"conformance:two\", name: \"Two\", type: \"library\", owner: \"team-x\", description: \"With a description\", lifecycle: \"production\", tier: \"low\" }, { serviceId: \"conformance:one\", name: \"One\", type: \"Service\" }]",
+      [
+        0,
+        1,
+        1,
+        [
+          [
+            0,
+            "payments-api",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "state.set cursor 1",
+      "undefined"
+    ],
+    [
+      "entities.get conformance:two",
+      [
+        "conformance:two",
+        "Two",
+        "library",
+        "low",
+        "production",
+        "With a description",
+        "team-x",
+        null,
+        null
+      ]
+    ],
+    [
+      "state.get b",
+      [
+        1,
+        2,
+        3
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"Service\" }",
+      [
+        "unchanged",
+        [
+          "conformance:one",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "entities.list",
+      [
+        6,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:one",
+          "conformance:taken",
+          "conformance:two",
+          "payments-api"
+        ]
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }",
+      [
+        "unchanged",
+        [
+          "conformance:one",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "state.set b true",
+      "undefined"
+    ],
+    [
+      "secrets.get never_declared",
+      ""
+    ],
+    [
+      "state.get cursor",
+      1
+    ],
+    [
+      "config.get missing",
+      ""
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }",
+      [
+        "unchanged",
+        [
+          "conformance:one",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "config.get max_results",
+      "50"
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }",
+      [
+        "updated",
+        [
+          "conformance:one",
+          "One again",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          [
+            "a",
+            "b"
+          ],
+          null
+        ]
+      ]
+    ],
+    [
+      "secrets.get never_declared",
+      ""
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"conformance:taken\", name: \"Two\", type: \"library\", owner: \"team-x\", description: \"With a description\", lifecycle: \"production\", tier: \"low\" }, { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }, { serviceId: \"conformance:two\", name: \"One\", type: \"service\" }]",
+      [
+        0,
+        2,
+        0,
+        [
+          [
+            0,
+            "conformance:taken",
+            "PERMISSION_DENIED"
+          ]
+        ]
+      ]
+    ],
+    [
+      "at the end: state",
+      [
+        [
+          "cursor",
+          1
+        ],
+        [
+          "a",
+          null
+        ],
+        [
+          "b",
+          true
+        ]
+      ]
+    ],
+    [
+      "at the end: entities",
+      [
+        [
+          "conformance:one",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "conformance:two",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "payments-api",
+          "Payments API",
+          "service",
+          "critical",
+          "production",
+          "Takes card payments",
+          "team-payments",
+          [
+            "payments",
+            "pci"
+          ],
+          [
+            {
+              "icon": "book",
+              "name": "Runbook",
+              "url": "https://wiki.example.com/payments"
+            }
+          ]
+        ],
+        [
+          "conformance:taken",
+          "Taken",
+          "service",
+          null,
+          null,
+          "Another source wrote it first",
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "at the end: the list",
+      [
+        6,
+        [
+          "billing-lib",
+          "checkout-web",
+          "conformance:one",
+          "conformance:taken",
+          "conformance:two",
+          "payments-api"
+        ]
+      ]
+    ]
+  ]
+}

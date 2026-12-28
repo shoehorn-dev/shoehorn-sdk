@@ -1,12 +1,17 @@
-// DX fidelity tests — realistic developer workflows that silently break.
-// These test mock-vs-production behavioral differences, shared references,
-// and subtle interactions that would cause "tests pass, prod breaks" bugs.
+// What a developer's own tests do with the mock that would go wrong without a word: shared
+// references, fixtures changed behind their back, state that leaks from one test to the next.
+// Whether the mock answers as Shoehorn does is another question, and the conformance suite
+// answers it (conformance.test.ts): these tests run no Shoehorn.
 
 import { describe, it, expect } from 'vitest';
 import { createMockCtx } from './mock-ctx.js';
+import { manifest } from './__fixtures__/manifest.js';
 import { h, esc } from '../frontend/html.js';
 import { wrapVanillaComponent } from '../frontend/component.js';
 import type { AddonEntity } from '../backend/types.js';
+
+// A host the test manifest allows.
+const API = 'https://api.example.com';
 
 // ---------------------------------------------------------------------------
 // resetAll() must not mutate the caller's seed data
@@ -15,7 +20,7 @@ import type { AddonEntity } from '../backend/types.js';
 describe('resetAll does not mutate caller fixtures', () => {
   it('does not wipe the original entities array', () => {
     const fixtures = [makeEntity('a'), makeEntity('b')];
-    const mock = createMockCtx({ entities: fixtures });
+    const mock = createMockCtx({ manifest, entities: fixtures });
     mock.resetAll();
     // Developer's fixture array must be untouched
     expect(fixtures).toHaveLength(2);
@@ -24,16 +29,17 @@ describe('resetAll does not mutate caller fixtures', () => {
 
   it('entity upserts do not leak into the original array', () => {
     const fixtures = [makeEntity('a')];
-    const mock = createMockCtx({ entities: fixtures });
-    mock.ctx.entities.upsert({ serviceId: 'b', name: 'b', type: 'service' });
+    const mock = createMockCtx({ manifest, entities: fixtures });
+    mock.ctx.entities.upsert({ serviceId: 'test-addon:b', name: 'b', type: 'service' });
     // The internal store grew, but the original fixtures should not
     expect(fixtures).toHaveLength(1);
   });
 
   it('entity deletes do not shrink the original array', () => {
-    const fixtures = [makeEntity('a'), makeEntity('b')];
-    const mock = createMockCtx({ entities: fixtures });
-    mock.ctx.entities.delete('a');
+    // An addon deletes only its own entities: the ones whose id starts with its slug.
+    const fixtures = [makeEntity('test-addon:a'), makeEntity('test-addon:b')];
+    const mock = createMockCtx({ manifest, entities: fixtures });
+    mock.ctx.entities.delete('test-addon:a');
     // Original array is not mutated
     expect(fixtures).toHaveLength(2);
   });
@@ -45,26 +51,26 @@ describe('resetAll does not mutate caller fixtures', () => {
 
 describe('HTTP mock response isolation', () => {
   it('mutating a response body does not affect subsequent calls', () => {
-    const { ctx, mockHttpResponse } = createMockCtx();
+    const { ctx, mockHttpResponse } = createMockCtx({ manifest });
     mockHttpResponse(
-      (m, u) => u === '/items',
+      (m, u) => u === `${API}/items`,
       { status: 200, body: { items: [] }, headers: {} },
     );
 
-    const resp1 = ctx.http.request<{ items: string[] }>('GET', '/items');
+    const resp1 = ctx.http.request<{ items: string[] }>('GET', `${API}/items`);
     resp1.body.items.push('added-by-addon');
 
-    const resp2 = ctx.http.request<{ items: string[] }>('GET', '/items');
+    const resp2 = ctx.http.request<{ items: string[] }>('GET', `${API}/items`);
     // Must be a fresh copy, not the mutated one
     expect(resp2.body.items).toEqual([]);
   });
 
   it('each call returns an independent object', () => {
-    const { ctx, mockHttpResponse } = createMockCtx();
+    const { ctx, mockHttpResponse } = createMockCtx({ manifest });
     mockHttpResponse(() => true, { status: 200, body: { x: 1 }, headers: {} });
 
-    const a = ctx.http.request('GET', '/a');
-    const b = ctx.http.request('GET', '/b');
+    const a = ctx.http.request('GET', `${API}/a`);
+    const b = ctx.http.request('GET', `${API}/b`);
     expect(a).not.toBe(b);
     expect(a.body).not.toBe(b.body);
   });
@@ -76,28 +82,28 @@ describe('HTTP mock response isolation', () => {
 
 describe('entity store reference isolation', () => {
   it('mutating entity from get() does not corrupt the store', () => {
-    const { ctx } = createMockCtx({ entities: [makeEntity('svc')] });
+    const { ctx } = createMockCtx({ manifest, entities: [makeEntity('svc')] });
 
     const { entity } = ctx.entities.get('svc');
-    entity.name = 'MUTATED';
+    entity!.name = 'MUTATED';
 
     const { entity: fresh } = ctx.entities.get('svc');
-    expect(fresh.name).toBe('svc'); // original name, not mutated
+    expect(fresh?.name).toBe('svc'); // original name, not mutated
   });
 
   it('mutating entity from upsert() does not corrupt the store', () => {
-    const { ctx } = createMockCtx();
+    const { ctx } = createMockCtx({ manifest });
     const { entity } = ctx.entities.upsert({
-      serviceId: 'svc', name: 'original', type: 'service',
+      serviceId: 'test-addon:svc', name: 'original', type: 'service',
     });
     entity.name = 'MUTATED';
 
-    const { entity: fresh } = ctx.entities.get('svc');
-    expect(fresh.name).toBe('original');
+    const { entity: fresh } = ctx.entities.get('test-addon:svc');
+    expect(fresh?.name).toBe('original');
   });
 
   it('list returns copies that do not affect the store', () => {
-    const { ctx } = createMockCtx({ entities: [makeEntity('a')] });
+    const { ctx } = createMockCtx({ manifest, entities: [makeEntity('a')] });
     const { entities } = ctx.entities.list();
     entities[0].name = 'MUTATED';
 
@@ -107,91 +113,40 @@ describe('entity store reference isolation', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Cache/KV has vs get consistency
-// ---------------------------------------------------------------------------
-
-describe('cache has/get consistency with undefined', () => {
-  it('set(undefined) then get returns undefined (not null)', () => {
-    const { ctx } = createMockCtx();
-    ctx.cache!.set('k', undefined);
-    // After fix: has and get agree
-    expect(ctx.cache!.has('k')).toBe(true);
-    expect(ctx.cache!.get('k')).toBeUndefined();
-  });
-
-  it('falsy values round-trip correctly', () => {
-    const { ctx } = createMockCtx();
-    ctx.cache!.set('zero', 0);
-    ctx.cache!.set('empty', '');
-    ctx.cache!.set('false', false);
-
-    expect(ctx.cache!.get('zero')).toBe(0);
-    expect(ctx.cache!.get('empty')).toBe('');
-    expect(ctx.cache!.get('false')).toBe(false);
-  });
-
-  it('nonexistent key returns null', () => {
-    const { ctx } = createMockCtx();
-    expect(ctx.cache!.get('nope')).toBeNull();
-    expect(ctx.cache!.has('nope')).toBe(false);
-  });
-});
-
-describe('kv has/get consistency with undefined', () => {
-  it('set(undefined) then get returns undefined (not null)', () => {
-    const { ctx } = createMockCtx();
-    ctx.kv!.set('k', undefined);
-    expect(ctx.kv!.has('k')).toBe(true);
-    expect(ctx.kv!.get('k')).toBeUndefined();
-  });
-
-  it('falsy values round-trip correctly', () => {
-    const { ctx } = createMockCtx();
-    ctx.kv!.set('zero', 0);
-    ctx.kv!.set('empty', '');
-    ctx.kv!.set('false', false);
-
-    expect(ctx.kv!.get('zero')).toBe(0);
-    expect(ctx.kv!.get('empty')).toBe('');
-    expect(ctx.kv!.get('false')).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // Matcher shadowing — catch-all blocks specific matchers
 // ---------------------------------------------------------------------------
 
 describe('HTTP matcher ordering', () => {
   it('first-registered catch-all shadows later specific matchers', () => {
-    const { ctx, mockHttpResponse } = createMockCtx();
+    const { ctx, mockHttpResponse } = createMockCtx({ manifest });
     // Dev registers catch-all first
     mockHttpResponse(() => true, { status: 200, body: 'default', headers: {} });
     // Then tries to override for a specific URL
-    mockHttpResponse((_m, u) => u === '/special', { status: 200, body: 'special', headers: {} });
+    mockHttpResponse((_m, u) => u === `${API}/special`, { status: 200, body: 'special', headers: {} });
 
-    const resp = ctx.http.request('GET', '/special');
+    const resp = ctx.http.request('GET', `${API}/special`);
     // The catch-all wins — specific matcher never reached
     expect(resp.body).toBe('default');
   });
 
   it('specific matchers work when registered before catch-all', () => {
-    const { ctx, mockHttpResponse } = createMockCtx();
-    mockHttpResponse((_m, u) => u === '/special', { status: 200, body: 'special', headers: {} });
+    const { ctx, mockHttpResponse } = createMockCtx({ manifest });
+    mockHttpResponse((_m, u) => u === `${API}/special`, { status: 200, body: 'special', headers: {} });
     mockHttpResponse(() => true, { status: 200, body: 'default', headers: {} });
 
-    expect(ctx.http.request('GET', '/special').body).toBe('special');
-    expect(ctx.http.request('GET', '/other').body).toBe('default');
+    expect(ctx.http.request('GET', `${API}/special`).body).toBe('special');
+    expect(ctx.http.request('GET', `${API}/other`).body).toBe('default');
   });
 
   it('reset() preserves matchers, resetAll() clears them', () => {
-    const mock = createMockCtx();
+    const mock = createMockCtx({ manifest });
     mock.mockHttpResponse(() => true, { status: 201, body: 'custom', headers: {} });
 
     mock.reset();
-    expect(mock.ctx.http.request('GET', '/x').status).toBe(201);
+    expect(mock.ctx.http.request('GET', `${API}/x`).status).toBe(201);
 
     mock.resetAll();
-    expect(mock.ctx.http.request('GET', '/x').status).toBe(200);
+    expect(() => mock.ctx.http.request('GET', `${API}/x`)).toThrow('no answer is registered for GET https://api.example.com/x');
   });
 });
 
@@ -250,7 +205,7 @@ describe('wrapVanillaComponent prop behavior', () => {
 
 describe('realistic addon test workflow', () => {
   it('sync function: fetch → upsert → log pattern', () => {
-    const { ctx, logs, httpRequests, entityOps, mockHttpResponse } = createMockCtx({
+    const { ctx, logs, httpRequests, entityOps, mockHttpResponse } = createMockCtx({ manifest,
       config: { baseUrl: 'https://api.example.com' },
       secrets: { token: 'test-token' },
     });
@@ -274,7 +229,7 @@ describe('realistic addon test workflow', () => {
 
     for (const svc of resp.body) {
       ctx.entities.upsert({
-        serviceId: svc.id,
+        serviceId: `${ctx.addon.id}:${svc.id}`,
         name: svc.name,
         type: 'service',
       });
@@ -291,20 +246,20 @@ describe('realistic addon test workflow', () => {
       message: 'sync complete',
       fields: { count: 1 },
     });
-    expect(ctx.entities.get('svc-1').entity.name).toBe('Payment API');
+    expect(ctx.entities.get('test-addon:svc-1').entity?.name).toBe('Payment API');
   });
 
   it('error handling: HTTP failure captured before throw', () => {
-    const { ctx, httpRequests, mockHttpError } = createMockCtx();
+    const { ctx, httpRequests, mockHttpError } = createMockCtx({ manifest });
     mockHttpError(
       (_m, u) => u.includes('/flaky'),
       new Error('network timeout'),
     );
 
-    expect(() => ctx.http.request('GET', '/flaky')).toThrow('network timeout');
+    expect(() => ctx.http.request('GET', `${API}/flaky`)).toThrow('network timeout');
     // Request was still captured despite the throw
     expect(httpRequests).toHaveLength(1);
-    expect(httpRequests[0].url).toBe('/flaky');
+    expect(httpRequests[0].url).toBe(`${API}/flaky`);
   });
 });
 

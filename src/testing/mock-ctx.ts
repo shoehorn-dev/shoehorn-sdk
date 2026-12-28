@@ -1,16 +1,17 @@
 /**
  * Testing utilities for Shoehorn addons.
  *
- * Provides a mock {@link AddonContext} object that captures all operations
- * (logging, HTTP requests, entity CRUD, cache, events, db, search, kv,
- * notifications) for assertion in unit tests.
- * Use this to test addon backend logic without publishing or running in the VM.
+ * Provides a mock {@link AddonContext} that answers as Shoehorn's runtime does and captures what
+ * the addon did (logging, HTTP requests, entity writes, state) for assertions in unit tests.
+ * Shoehorn's conformance suite (`conformance/` in this repository) holds it to the runtime.
  *
  * @example
  * ```ts
  * import { createMockCtx } from '@shoehorn-dev/addon-sdk/testing';
+ * import manifest from '../manifest.json';
  *
  * const { ctx, logs, httpRequests } = createMockCtx({
+ *   manifest,
  *   config: { apiUrl: 'https://example.com' },
  *   secrets: { apiKey: 'test-key' },
  * });
@@ -25,27 +26,34 @@
 import type {
   AddonContext,
   AddonEntity,
-  AddonEvent,
-  DbQueryResult,
+  AddonEntityInput,
+  EntityBatchResult,
   EntityListFilter,
-  EventHandler,
   HttpRequestOptions,
   HttpResponse,
-  NotificationOptions,
-  SearchOptions,
-  SearchResult,
 } from '../backend/types.js';
+import { checkEntity, sameFields, visibleFields, type EntityFields } from './entity-rules.js';
+import type { AddonError } from '../backend/errors.js';
+import { LIMITS } from '../backend/limits.js';
+import { readEntityArg, readFilterArg, readTextArg, viaJson } from './arg-types.js';
+import { hostError } from './host-error.js';
+import { checkHeaders, readHttpRequest } from './http-options.js';
+import { readManifest } from './manifest-rules.js';
+import { checkRedirect, checkRequest, staysWithHost } from './network.js';
+import { needsNewerShoehorn, SHOEHORN_VERSION, validMinimum } from './shoehorn-version.js';
 
 // ---------------------------------------------------------------------------
 // Captured operation types
 // ---------------------------------------------------------------------------
 
 /**
- * A captured log entry emitted by `ctx.log.*()` calls.
+ * A captured line of the addon's log: one per `ctx.log.*()` call, and one per warning Shoehorn
+ * writes there itself (an option it ignored, a secret the manifest doesn't declare).
  *
- * Each call to `ctx.log.info()`, `ctx.log.warn()`, etc. produces one entry.
- * The optional {@link fields} property captures structured logging data passed
- * as the second argument to any log method.
+ * The message is text, as Shoehorn stores it: a value that isn't a string is written as one, and
+ * a message over 4096 bytes is cut. The optional {@link fields} are what Shoehorn keeps of the
+ * second argument, which is what `shoehorn addon logs` shows: as JSON holds them, the first 20 by
+ * name, and a long value cut. `LIMITS` has the numbers.
  *
  * @example
  * ```ts
@@ -56,25 +64,43 @@ import type {
 export interface CapturedLog {
   /** The severity level of the log call. */
   level: 'info' | 'warn' | 'error' | 'debug';
-  /** The log message string. */
+  /** The log message. */
   message: string;
-  /** Optional structured fields passed as the second argument to the log method. */
+  /** The fields the line keeps of the second argument. Left out when it keeps none. */
   fields?: Record<string, unknown>;
+  /**
+   * `true` when something was passed as fields and isn't kept: what JSON can't hold, such as an
+   * object that holds itself, and what is no object, such as text or a list.
+   */
+  fieldsLeftOut?: true;
+}
+
+/** A request as Shoehorn sends it. */
+export interface SentHttpRequest {
+  /** In upper case. */
+  method: string;
+  url: string;
+  /** By lower-cased name, every value as text. A header set to `undefined` isn't here. */
+  headers: Record<string, string>;
+  /** Empty without one. */
+  body: string;
 }
 
 /**
- * A captured outbound HTTP request made via `ctx.http.request()`.
+ * A request that went out through `ctx.http.request()`, or a redirect it followed.
  *
- * Every call to `ctx.http.request()` is recorded regardless of whether a
- * mock response or error matcher is registered.
+ * A call Shoehorn refuses (a URL the manifest doesn't list, an option it can't use) sends nothing
+ * and isn't captured.
  */
 export interface CapturedHttpRequest {
-  /** The HTTP method (e.g. `'GET'`, `'POST'`). */
+  /** The HTTP method, as the addon passed it. For a redirect, the method of that hop. */
   method: string;
   /** The fully-qualified request URL. */
   url: string;
-  /** Optional request options including headers, body, and query parameters. */
+  /** The options the addon passed. Missing for a redirect hop. */
   options?: HttpRequestOptions;
+  /** What Shoehorn sends for it. */
+  sent: SentHttpRequest;
 }
 
 /**
@@ -84,80 +110,153 @@ export interface CapturedHttpRequest {
  * - `get` / `delete` — the entity `serviceId` string.
  * - `list` — the {@link EntityListFilter} (or `undefined` if none).
  * - `upsert` — the entity object (without `createdAt` / `updatedAt`).
+ * - `upsertMany` — the array of entities.
  */
 export interface CapturedEntityOp {
   /** The type of entity operation performed. */
-  op: 'get' | 'list' | 'upsert' | 'delete';
+  op: 'get' | 'list' | 'upsert' | 'upsertMany' | 'delete';
   /** The arguments passed to the operation (shape depends on {@link op}). */
   args: unknown;
 }
 
-/** A captured cache operation made via `ctx.cache.*()`. */
-export interface CapturedCacheOp {
-  /** The type of cache operation performed. */
-  op: 'get' | 'set' | 'delete' | 'has';
-  /** The cache key. */
+/** A captured `ctx.state` operation. */
+export interface CapturedStateOp {
+  /** The type of state operation performed. */
+  op: 'get' | 'set' | 'delete';
+  /** The key. */
   key: string;
   /** The value (for `set` operations). */
   value?: unknown;
-  /** The TTL in seconds (for `set` operations). */
-  ttl?: number;
 }
 
-/** A captured event bus operation made via `ctx.events.*()`. */
-export interface CapturedEventOp {
-  /** The type of event operation performed. */
-  op: 'publish' | 'subscribe';
-  /** The topic name. */
-  topic: string;
-  /** The event payload (for `publish` operations). */
-  payload?: unknown;
-  /** The partition key (for `publish` operations). */
-  key?: string;
+// The limits are Shoehorn's own (LIMITS), so a test fails where production would. MAX_WARNINGS is
+// how many of its own warnings Shoehorn writes to an addon's log.
+const MAX_WARNINGS = 20;
+
+const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+/** What Shoehorn says about a request that went out and failed. */
+const HTTP_FAILURES = {
+  connection: 'http request failed',
+  timeout: 'request timed out',
+  dns: 'dns resolution failed',
+} as const;
+/** Response headers Shoehorn keeps back from addon code. */
+const KEPT_BACK = new Set(['set-cookie', 'www-authenticate', 'proxy-authenticate', 'server', 'x-powered-by']);
+/** Request headers that don't follow a redirect to another host. */
+const STAY_WITH_HOST = ['authorization', 'www-authenticate', 'cookie', 'cookie2', 'proxy-authorization', 'proxy-authenticate'];
+/** Request headers that go when a redirect drops the body. */
+const BODY_HEADERS = ['content-encoding', 'content-language', 'content-location', 'content-type'];
+
+const utf8 = new TextEncoder();
+
+function byteLength(value: string): number {
+  return utf8.encode(value).length;
 }
 
-/** A captured database query made via `ctx.db.query()`. */
-export interface CapturedDbOp {
-  /** The SQL query string. */
-  sql: string;
-  /** The parameter values bound to placeholders. */
-  params?: unknown[];
+/** What Shoehorn logs in place of a message that String() throws on, such as an object without a prototype. */
+const UNSHOWN_MESSAGE = "[a message that can't be shown as text]";
+
+// A message as Shoehorn stores it: text, and at most 4096 bytes, cut between characters. Logging
+// never throws, so a message that can't be made text is replaced.
+function logText(value: unknown): string {
+  let text: string;
+  try {
+    text = String(value);
+  } catch {
+    return UNSHOWN_MESSAGE;
+  }
+  return cutText(text, LIMITS.logMessageBytes);
 }
 
-/** A captured search operation made via `ctx.search.search()`. */
-export interface CapturedSearchOp {
-  /** The index name searched. */
-  index: string;
-  /** The search query string. */
-  query: string;
-  /** The search options passed. */
-  options?: SearchOptions;
+// Text of at most limit bytes, cut between characters and marked when it was cut.
+function cutText(text: string, limit: number): string {
+  const bytes = utf8.encode(text);
+  if (bytes.length <= limit) return text;
+  let cut = limit;
+  while (cut > 0 && (bytes[cut] & 0xc0) === 0x80) cut -= 1;
+  return `${new TextDecoder().decode(bytes.subarray(0, cut))}...[truncated]`;
 }
 
-/** A captured KV store operation made via `ctx.kv.*()`. */
-export interface CapturedKvOp {
-  /** The type of KV operation performed. */
-  op: 'get' | 'set' | 'delete' | 'list' | 'has';
-  /** The storage key (not present for `list`). */
-  key?: string;
-  /** The prefix filter (for `list` operations). */
-  prefix?: string;
-  /** The value (for `set` operations). */
-  value?: unknown;
+// Names in the order Shoehorn takes them: by their UTF-8 bytes, which is the order of their
+// characters and not that of JavaScript's own sort.
+function byCharacter(a: string, b: string): number {
+  const x = Array.from(a, c => c.codePointAt(0) ?? 0);
+  const y = Array.from(b, c => c.codePointAt(0) ?? 0);
+  for (let i = 0; i < x.length && i < y.length; i += 1) {
+    if (x[i] !== y[i]) return x[i] - y[i];
+  }
+  return x.length - y.length;
 }
 
-/** A captured notification operation made via `ctx.notifications.*()`. */
-export interface CapturedNotificationOp {
-  /** The type of notification operation performed. */
-  op: 'send' | 'broadcast';
-  /** The recipient user ID (for `send` operations). */
-  userId?: string;
-  /** The notification title. */
-  title: string;
-  /** The notification body text. */
-  body: string;
-  /** The notification options. */
-  options?: NotificationOptions;
+// What a line keeps of the fields it was given, as Shoehorn keeps them in the addon's log: as
+// JSON holds them, names over the limit dropped, the first LIMITS.logFields by name, a value over
+// its limit as cut text, and no more than LIMITS.logFieldsBytes in all. Fields JSON can't hold (a
+// cycle, a BigInt, a function) are left out, and so is anything that is no object (text, a
+// number, a list): the line says that something was passed. An Error keeps its message and its
+// code, which aren't enumerable and would be written as {}.
+function keptLogFields(passed: unknown): Pick<CapturedLog, 'fields' | 'fieldsLeftOut'> {
+  let read: unknown;
+  try {
+    if (passed instanceof Error) passed = { message: String(passed.message), code: (passed as { code?: unknown }).code };
+    const written: unknown = JSON.stringify(passed || {});
+    if (typeof written !== 'string') return { fieldsLeftOut: true };
+    read = JSON.parse(written);
+  } catch {
+    return { fieldsLeftOut: true };
+  }
+  if (read === null || typeof read !== 'object' || Array.isArray(read)) return { fieldsLeftOut: true };
+  const values = read as Record<string, unknown>;
+  const names = Object.keys(values)
+    .filter(name => byteLength(name) <= LIMITS.logFieldKeyBytes)
+    .sort(byCharacter);
+
+  const kept: Record<string, unknown> = {};
+  let count = 0;
+  let size = 0;
+  for (const name of names) {
+    if (count >= LIMITS.logFields) break;
+    let value = values[name];
+    const written = JSON.stringify(value);
+    if (byteLength(written) > LIMITS.logFieldValueBytes) {
+      value = cutText(typeof value === 'string' ? value : written, LIMITS.logFieldValueBytes);
+      size += byteLength(value as string);
+    } else {
+      size += byteLength(written);
+    }
+    if (size > LIMITS.logFieldsBytes) break;
+    // Defined, not assigned: a field called __proto__ is a field.
+    Object.defineProperty(kept, name, { value, enumerable: true, writable: true, configurable: true });
+    count += 1;
+  }
+  return count > 0 ? { fields: kept } : {};
+}
+
+// The bytes a server would send for a registered body.
+function bodyBytes(body: unknown): number {
+  if (body === undefined) return 0;
+  if (typeof body === 'string') return byteLength(body);
+  try {
+    return byteLength(JSON.stringify(body) ?? '');
+  } catch {
+    return 0;
+  }
+}
+
+// Names are lower-cased, and the ones Shoehorn keeps back are gone. The spelling from before
+// 0.8.0 (Retry-After) answers too, unlisted.
+function responseHeaders(headers: Record<string, string> = {}): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (!KEPT_BACK.has(name.toLowerCase())) out[name.toLowerCase()] = value;
+  }
+  for (const name of Object.keys(out)) {
+    const before = name.replace(/(^|-)[a-z]/g, c => c.toUpperCase());
+    if (before !== name) {
+      Object.defineProperty(out, before, { value: out[name], enumerable: false, writable: true, configurable: true });
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -165,49 +264,47 @@ export interface CapturedNotificationOp {
 // ---------------------------------------------------------------------------
 
 /**
- * Configuration options for {@link createMockCtx}.
- *
- * All properties are optional. Unspecified values use sensible defaults
- * (empty config/secrets, no entities, addon id `'test-addon'`).
+ * A catalog entity to start a test with. One whose `serviceId` starts with the addon's slug and a
+ * colon is the addon's own, as if an earlier sync wrote it. Any other belongs to someone else: the
+ * addon reads it and can't change or delete it.
+ */
+export type MockEntity = Omit<AddonEntity, 'createdAt' | 'updatedAt'> &
+  Partial<Pick<AddonEntity, 'createdAt' | 'updatedAt'>> & {
+    /**
+     * Set to `false` for an entity whose id starts with the addon's slug and still isn't the
+     * addon's: another writer got to the id first. Shoehorn refuses to change or delete it.
+     */
+    own?: boolean;
+  };
+
+/**
+ * Configuration options for {@link createMockCtx}. Only the manifest is required.
  */
 export interface MockCtxOptions {
-  /** Config key-value pairs returned by `ctx.config.get()`. Defaults to `{}`. */
-  config?: Record<string, string>;
   /**
-   * Addon metadata overrides surfaced via `ctx.addon`.
-   * Defaults to `{ id: 'test-addon', version: '0.0.1', tier: 'scripted' }`.
+   * The addon's manifest: `manifest.json`, parsed. The mock takes the addon's slug, version and
+   * tier from it, and applies what it declares as Shoehorn does: the `permissions.shoehorn`
+   * scopes, the `permissions.network` URLs and methods, and the config fields of type `secret`.
+   * What the manifest doesn't ask for, the addon doesn't get.
    */
-  addon?: { id?: string; version?: string; tier?: string };
+  manifest: object;
+  /**
+   * The installation's config, as an admin saved it. The addon reads every value as text: `50`
+   * comes back as `"50"`. A field the manifest declares as a secret isn't in config.
+   */
+  config?: Record<string, unknown>;
   /** Secret key-value pairs returned by `ctx.secrets.get()`. Defaults to `{}`. */
   secrets?: Record<string, string>;
+  /** The catalog the addon finds: its own entities from earlier runs, and everyone else's. */
+  entities?: MockEntity[];
+  /** What `ctx.state` holds from earlier runs. Defaults to `{}`. */
+  state?: Record<string, unknown>;
   /**
-   * Seed entities for the in-memory entity store.
-   * These are used by `ctx.entities.get()`, `list()`, `upsert()`, and `delete()`.
-   * The array is mutated in place by upsert/delete operations.
+   * The Shoehorn the mock is: what `ctx.shoehorn.version` answers, and what the manifest's
+   * `minShoehornVersion` is held against. Defaults to {@link SHOEHORN_VERSION}, the release this
+   * SDK describes. Set it to run the branches your code has for another version.
    */
-  entities?: AddonEntity[];
-  /** Seed data for the in-memory cache store. Defaults to `{}`. */
-  cache?: Record<string, unknown>;
-  /** Seed data for the in-memory KV store. Defaults to `{}`. */
-  kv?: Record<string, unknown>;
-  /**
-   * Which optional adapters to include on the mock context.
-   *
-   * In production, adapters like `cache`, `events`, `db`, `search`, `kv`, and
-   * `notifications` are only present when the addon declares the corresponding
-   * permission scope in its manifest. By default the mock includes all adapters
-   * for convenience. Pass a subset to simulate a restricted permission context
-   * and test that your addon handles missing adapters correctly.
-   *
-   * @default ['cache', 'events', 'db', 'search', 'kv', 'notifications']
-   *
-   * @example
-   * ```ts
-   * // Only cache and kv available -- ctx.db, ctx.events etc. will be undefined
-   * const { ctx } = createMockCtx({ adapters: ['cache', 'kv'] });
-   * ```
-   */
-  adapters?: Array<'cache' | 'events' | 'db' | 'search' | 'kv' | 'notifications'>;
+  shoehornVersion?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -218,39 +315,34 @@ export interface MockCtxOptions {
  * The return value of {@link createMockCtx}.
  *
  * Contains the mock {@link AddonContext} along with captured operation arrays
- * and helpers for registering mock HTTP/DB/search responses and resetting state.
+ * and helpers for registering mock HTTP responses and resetting state.
  */
 export interface MockCtxResult {
   /** The mock `ctx` object. Pass to your addon functions or assign to `globalThis.ctx`. */
   ctx: AddonContext;
-  /** All log calls captured in order. Cleared by {@link reset}. */
+  /** The addon's log, in order. Cleared by {@link reset}. */
   logs: CapturedLog[];
-  /** All HTTP requests captured in order. Cleared by {@link reset}. */
+  /** Every request that went out, in order. Cleared by {@link reset}. */
   httpRequests: CapturedHttpRequest[];
   /** All entity operations captured in order. Cleared by {@link reset}. */
   entityOps: CapturedEntityOp[];
-  /** All cache operations captured in order. Cleared by {@link reset}. */
-  cacheOps: CapturedCacheOp[];
-  /** All event bus operations captured in order. Cleared by {@link reset}. */
-  eventOps: CapturedEventOp[];
-  /** All database queries captured in order. Cleared by {@link reset}. */
-  dbOps: CapturedDbOp[];
-  /** All search operations captured in order. Cleared by {@link reset}. */
-  searchOps: CapturedSearchOp[];
-  /** All KV store operations captured in order. Cleared by {@link reset}. */
-  kvOps: CapturedKvOp[];
-  /** All notification operations captured in order. Cleared by {@link reset}. */
-  notificationOps: CapturedNotificationOp[];
+  /** All `ctx.state` operations captured in order. Cleared by {@link reset}. */
+  stateOps: CapturedStateOp[];
   /**
-   * Register a mock HTTP response matcher.
+   * Register what the other end answers.
    *
-   * When `ctx.http.request()` is called, error matchers are checked **first**,
-   * then response matchers are checked in registration order. The first match
-   * wins. If no matcher matches, a default `{ status: 200, body: {}, headers: {} }`
-   * response is returned.
+   * When a request goes out, error matchers are checked **first**, then response matchers in
+   * registration order. The first match wins. A request nothing matches throws: the mock never
+   * makes up an answer.
    *
-   * @param matcher - Predicate receiving the HTTP method and URL. Return `true` to match.
-   * @param response - The {@link HttpResponse} to return when the matcher hits.
+   * The answer reaches the addon as Shoehorn would hand it over. A `body` given as text is
+   * parsed when it is JSON. Header names are lower-cased, and `Set-Cookie`, `Server` and the
+   * other headers Shoehorn keeps back are left out. A redirect status with a `Location` header
+   * is followed, to the answer registered for where it leads. A body over
+   * `LIMITS.httpResponseBytes` makes the request throw `RESPONSE_TOO_LARGE`, as in Shoehorn.
+   *
+   * @param matcher - Predicate receiving the method, in upper case, and the URL.
+   * @param response - The {@link HttpResponse} to answer with when the matcher hits.
    *
    * @example
    * ```ts
@@ -271,14 +363,14 @@ export interface MockCtxResult {
    * wins and causes `ctx.http.request()` to throw the given error. The request
    * is still recorded in {@link httpRequests} before the error is thrown.
    *
-   * @param matcher - Predicate receiving the HTTP method and URL. Return `true` to match.
+   * @param matcher - Predicate receiving the method, in upper case, and the URL.
    * @param error - The `Error` instance to throw when the matcher hits.
    *
    * @example
    * ```ts
    * mockHttpError(
    *   (method, url) => url.includes('/flaky-endpoint'),
-   *   new Error('network timeout'),
+   *   new Error('request timed out'),
    * );
    * ```
    */
@@ -287,37 +379,32 @@ export interface MockCtxResult {
     error: Error,
   ): void;
   /**
-   * Register a mock database query result matcher.
+   * Make a request fail on the way, as it can in production. `ctx.http.request()` throws what
+   * Shoehorn throws then: an error with the code `UPSTREAM` and Shoehorn's message for that kind
+   * of failure. Use it to test what your addon does when the API doesn't answer.
    *
-   * Matchers are checked in registration order. The first match wins. If no
-   * matcher matches, a default `{ rows: [], rowCount: 0 }` result is returned.
+   * Like an error matcher, it is checked before the response matchers, and the request is
+   * recorded in {@link httpRequests} first.
    *
-   * @param matcher - Predicate receiving the SQL string. Return `true` to match.
-   * @param result - The {@link DbQueryResult} to return when the matcher hits.
+   * @param matcher - Predicate receiving the method, in upper case, and the URL.
+   * @param kind - What goes wrong: the connection (the default), a timeout, or a host name
+   *   without an address.
+   *
+   * @example
+   * ```ts
+   * mockHttpFailure((method, url) => url.includes('/items'), 'timeout');
+   * // ctx.http.request(...) now throws { code: 'UPSTREAM', message: 'request timed out' }
+   * ```
    */
-  mockDbResult(
-    matcher: (sql: string) => boolean,
-    result: DbQueryResult,
+  mockHttpFailure(
+    matcher: (method: string, url: string) => boolean,
+    kind?: 'connection' | 'timeout' | 'dns',
   ): void;
   /**
-   * Register a mock search result matcher.
+   * Clear all captured operations (logs, HTTP requests, entity ops, state ops).
    *
-   * Matchers are checked in registration order. The first match wins. If no
-   * matcher matches, a default `{ hits: [], totalHits: 0, query }` result is returned.
-   *
-   * @param matcher - Predicate receiving the index name and query string. Return `true` to match.
-   * @param result - The {@link SearchResult} to return when the matcher hits.
-   */
-  mockSearchResult(
-    matcher: (index: string, query: string) => boolean,
-    result: SearchResult,
-  ): void;
-  /**
-   * Clear all captured operations (logs, HTTP requests, entity ops, cache ops,
-   * event ops, db ops, search ops, kv ops, notification ops).
-   *
-   * This does **not** remove registered HTTP/DB/search response/error matchers,
-   * nor does it reset the entity/cache/kv stores or config/secrets. Useful for
+   * This does **not** remove registered HTTP response/error matchers,
+   * nor does it reset the entity/state stores or config/secrets. Useful for
    * isolating assertions between sequential calls in a single test.
    */
   reset(): void;
@@ -329,97 +416,118 @@ export interface MockCtxResult {
 // Implementation
 // ---------------------------------------------------------------------------
 
+interface StoredEntity {
+  fields: EntityFields;
+  createdAt: string;
+  updatedAt: string;
+  /** Written by this addon. Anything else is read-only to it. */
+  own: boolean;
+}
+
 /**
  * Create a mock {@link AddonContext} for testing addon backend logic.
  *
- * The returned context faithfully simulates the runtime `ctx` API:
- * - **Logging** — `ctx.log.*()` calls accept an optional structured `fields`
- *   argument and are captured in {@link MockCtxResult.logs}.
- * - **HTTP** — `ctx.http.request()` records every call and resolves against
- *   registered error matchers (checked first) then response matchers.
- * - **Entities** — backed by a mutable in-memory array. `upsert` preserves
- *   the original `createdAt` timestamp when updating an existing entity.
- * - **Config / Secrets** — simple key-value lookups returning `''` for
- *   unknown keys, matching production behaviour.
- * - **Cache** — in-memory `Map` seeded from options. TTL is not enforced in mock.
- * - **Events** — captures publish/subscribe calls. Subscribe handlers can be
- *   triggered manually via the captured event ops.
- * - **DB** — returns results from registered matchers, or empty result set.
- * - **Search** — returns results from registered matchers, or empty result set.
- * - **KV** — in-memory `Map` seeded from options. Persistent across calls.
- * - **Notifications** — captures send/broadcast calls.
+ * The context answers as Shoehorn's runtime does, with the same error messages:
+ * - **Permissions** — a call the {@link MockCtxOptions.manifest} doesn't allow throws: a missing
+ *   scope, a URL or method outside `permissions.network`.
+ * - **Logging** — `ctx.log.*()` calls are captured in {@link MockCtxResult.logs}, with
+ *   Shoehorn's own warnings among them. Fields JSON can't hold are left out, as Shoehorn does.
+ * - **HTTP** — `ctx.http.request()` checks its options, records what goes out and answers from
+ *   the registered error matchers (checked first), then the response matchers.
+ * - **Entities** — an in-memory catalog with Shoehorn's rules for what an addon may write, and
+ *   for whose entities it may change.
+ * - **Config / Secrets** — key-value lookups returning `''` for unknown keys.
+ * - **State** — an in-memory store seeded from options, with the same limits as Shoehorn.
  *
- * By default all optional adapters are injected. Pass the `adapters` option to
- * simulate a restricted permission context where some adapters are `undefined`.
+ * It doesn't reproduce the time limit, the memory limit, rate limits or the network.
  *
- * @param options - Optional seed data and metadata overrides.
+ * @param options - The addon's manifest, and what the test starts with.
  * @returns A {@link MockCtxResult} containing the mock context and inspection helpers.
+ * @throws Without a manifest, or with one that has no `metadata.slug`.
  *
  * @example
  * ```ts
- * const { ctx, logs, httpRequests, entityOps, mockHttpResponse, mockHttpError, reset } =
- *   createMockCtx({
- *     config: { baseUrl: 'https://api.example.com' },
- *     secrets: { token: 's3cret' },
- *     entities: [{ serviceId: 'svc-1', type: 'service', lifecycle: 'production',
- *                  owner: 'team-a', createdAt: '2025-01-01T00:00:00Z',
- *                  updatedAt: '2025-01-01T00:00:00Z' }],
- *   });
+ * const { ctx, logs, httpRequests, mockHttpResponse, mockHttpError, reset } = createMockCtx({
+ *   manifest,
+ *   config: { baseUrl: 'https://api.example.com' },
+ *   secrets: { token: 's3cret' },
+ *   entities: [{ serviceId: 'payments-api', name: 'Payments API', type: 'service', owner: 'team-a' }],
+ * });
  *
- * // Register a mock response
+ * // Register what the API answers
  * mockHttpResponse(
  *   (m, u) => m === 'GET' && u.includes('/health'),
  *   { status: 200, body: { ok: true }, headers: {} },
  * );
  *
- * // Register a mock error (checked before response matchers)
- * mockHttpError(
- *   (m, u) => u.includes('/fail'),
- *   new Error('boom'),
- * );
- *
- * // Run your addon logic, then inspect captured operations
+ * // Run your addon logic, then look at what it did
  * expect(logs).toHaveLength(1);
- * expect(httpRequests[0].method).toBe('GET');
+ * expect(httpRequests[0].sent.method).toBe('GET');
  *
  * // Reset captured arrays between test phases
  * reset();
  * expect(logs).toHaveLength(0);
  * ```
  */
-export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
-  let config: Record<string, string> =
-    options?.config != null && typeof options.config === 'object' ? { ...options.config } : {};
-  let secrets: Record<string, string> =
-    options?.secrets != null && typeof options.secrets === 'object' ? { ...options.secrets } : {};
-  const entities = [...(options?.entities ?? [])];
-  const addonMeta = {
-    id: options?.addon?.id ?? 'test-addon',
-    version: options?.addon?.version ?? '0.0.1',
-    tier: options?.addon?.tier ?? 'scripted',
-  };
+export function createMockCtx(options: MockCtxOptions): MockCtxResult {
+  const manifest: unknown = (options as MockCtxOptions | undefined)?.manifest;
+  if (manifest === undefined || manifest === null || typeof manifest !== 'object') {
+    throw new Error(
+      "createMockCtx needs your addon's manifest. Pass { manifest }, with manifest.json parsed: the mock takes the addon's slug and its permissions from it.",
+    );
+  }
+  const rules = readManifest(manifest);
+  if (rules.slug === undefined) throw new Error('createMockCtx: the manifest has no metadata.slug.');
+  // A Shoehorn that is too old for the addon doesn't load it, so there is nothing to test against.
+  const shoehornVersion = options.shoehornVersion ?? SHOEHORN_VERSION;
+  const minimum = rules.minShoehornVersion;
+  if (minimum !== undefined) {
+    if (typeof minimum !== 'string' || !validMinimum(minimum)) {
+      throw new Error(
+        `createMockCtx: metadata.minShoehornVersion has to be three numbers, as in 0.8.0 (got ${JSON.stringify(minimum)}).`,
+      );
+    }
+    if (needsNewerShoehorn(minimum, shoehornVersion)) {
+      throw new Error(
+        `createMockCtx: the manifest needs Shoehorn ${minimum} or later, and this mock is ${shoehornVersion}. ` +
+          'Update @shoehorn-dev/addon-sdk, or pass shoehornVersion to test against a newer Shoehorn.',
+      );
+    }
+  }
+  const addonMeta = { id: rules.slug, version: rules.version ?? '', tier: rules.tier ?? '' };
+  const allowed = (...scopes: string[]): boolean => scopes.some(scope => rules.scopes.has(scope));
+  const readsEntities = allowed('entities:read', 'entities:admin');
+  const writesEntities = allowed('entities:write', 'entities:admin');
+  const readsSecrets = allowed('secrets:read', 'secrets:admin');
 
-  const allAdapters = ['cache', 'events', 'db', 'search', 'kv', 'notifications'] as const;
-  const enabledAdapters = new Set(options?.adapters ?? allAdapters);
+  // -- Stores --
+  // Config as the addon reads it: text, and without the fields that are secrets.
+  const config = new Map<string, string>();
+  for (const [key, value] of Object.entries(options.config ?? {})) {
+    if (value === null || value === undefined || rules.secretKeys.has(key)) continue;
+    config.set(key, typeof value === 'string' ? value : JSON.stringify(value));
+  }
+  const secrets = new Map<string, string>(Object.entries(options.secrets ?? {}));
+  const entities = new Map<string, StoredEntity>();
+  for (const seed of options.entities ?? []) {
+    const now = new Date().toISOString();
+    entities.set(seed.serviceId, {
+      fields: visibleFields(seed),
+      createdAt: seed.createdAt ?? now,
+      updatedAt: seed.updatedAt ?? now,
+      own: seed.own ?? seed.serviceId.startsWith(`${addonMeta.id}:`),
+    });
+  }
+  // JSON text, as Shoehorn stores it: a value read back is a copy.
+  const stateStore = new Map<string, string>(
+    Object.entries(options.state ?? {}).map(([k, v]) => [k, JSON.stringify(v)]),
+  );
 
   // -- Capture arrays --
   const logs: CapturedLog[] = [];
   const httpRequests: CapturedHttpRequest[] = [];
   const entityOps: CapturedEntityOp[] = [];
-  const cacheOps: CapturedCacheOp[] = [];
-  const eventOps: CapturedEventOp[] = [];
-  const dbOps: CapturedDbOp[] = [];
-  const searchOps: CapturedSearchOp[] = [];
-  const kvOps: CapturedKvOp[] = [];
-  const notificationOps: CapturedNotificationOp[] = [];
-
-  // -- In-memory stores --
-  const cacheStore = new Map<string, unknown>(
-    Object.entries(options?.cache ?? {}),
-  );
-  const kvStore = new Map<string, unknown>(
-    Object.entries(options?.kv ?? {}),
-  );
+  const stateOps: CapturedStateOp[] = [];
 
   // -- Matchers --
   const httpMatchers: Array<{
@@ -430,21 +538,144 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     matcher: (method: string, url: string) => boolean;
     error: Error;
   }> = [];
-  const dbMatchers: Array<{
-    matcher: (sql: string) => boolean;
-    result: DbQueryResult;
-  }> = [];
-  const searchMatchers: Array<{
-    matcher: (index: string, query: string) => boolean;
-    result: SearchResult;
-  }> = [];
 
   function logFn(level: CapturedLog['level']) {
     return (m: string, fields?: Record<string, unknown>) => {
-      const entry: CapturedLog = { level, message: m };
-      if (fields !== undefined) entry.fields = fields;
-      logs.push(entry);
+      // Fields JSON can't hold are left out, as in Shoehorn. The line is logged either way.
+      logs.push({ level, message: logText(m), ...keptLogFields(fields) });
     };
+  }
+
+  // Shoehorn's own warnings in the addon's log: once per name, and for at most 20 names, until reset().
+  function warnOnce(): (name: string, message: string) => void {
+    const said = new Set<string>();
+    warnings.push(said);
+    return (name, message) => {
+      if (said.has(name) || said.size >= MAX_WARNINGS) return;
+      said.add(name);
+      logs.push({ level: 'warn', message });
+    };
+  }
+  const warnings: Array<Set<string>> = [];
+  const warnUnknownOption = warnOnce();
+  const warnUndeclaredSecret = warnOnce();
+
+  // -- HTTP --
+
+  // What the addon gets for an answer: a text body is parsed when it is JSON, as Shoehorn does
+  // with what a server sent. An answer over the size limit throws, and nothing of it arrives.
+  function answerOf<T>(response: HttpResponse): HttpResponse<T> {
+    const size = bodyBytes(response.body);
+    if (size > LIMITS.httpResponseBytes) {
+      throw hostError('RESPONSE_TOO_LARGE', `response body size ${size} exceeds maximum ${LIMITS.httpResponseBytes} bytes`);
+    }
+    let body: unknown = response.body;
+    if (body === undefined) body = '';
+    else if (typeof body !== 'string') body = structuredClone(body);
+    else {
+      try {
+        body = JSON.parse(body);
+      } catch {
+        // Not JSON: text.
+      }
+    }
+    return { status: response.status, body: body as T, headers: responseHeaders(response.headers) };
+  }
+
+  // Sends a request and follows its redirects, each to the answer registered for where it leads.
+  function send<T>(first: SentHttpRequest, method: string, options?: HttpRequestOptions): HttpResponse<T> {
+    let hop = first;
+    // Both hold for the rest of the chain once they are set, as in the client Shoehorn uses.
+    let leftTheHost = false;
+    let droppedBody = false;
+    for (let followed = 0; ; followed += 1) {
+      httpRequests.push({
+        method: followed === 0 ? method : hop.method,
+        url: hop.url,
+        ...(followed === 0 && options !== undefined ? { options } : {}),
+        sent: hop,
+      });
+      for (const entry of httpErrorMatchers) {
+        if (entry.matcher(hop.method, hop.url)) throw entry.error;
+      }
+      const match = httpMatchers.find(entry => entry.matcher(hop.method, hop.url));
+      if (match === undefined) {
+        throw new Error(
+          `createMockCtx: no answer is registered for ${hop.method} ${hop.url}. Register one with mockHttpResponse().`,
+        );
+      }
+
+      const location = Object.entries(match.response.headers ?? {}).find(([name]) => name.toLowerCase() === 'location');
+      if (!REDIRECTS.has(match.response.status) || location === undefined) return answerOf<T>(match.response);
+      // The client's own rule comes before the manifest's: five requests at most, and never to plain HTTP.
+      if (followed + 1 >= LIMITS.httpRequestsPerCall) throw hostError('UPSTREAM', 'too many redirects or redirect blocked');
+
+      // 307 and 308 repeat the request. The others drop the body and turn anything but a GET into a GET.
+      const repeats = match.response.status === 307 || match.response.status === 308;
+      droppedBody ||= !repeats;
+      const next: SentHttpRequest = {
+        method: repeats || hop.method === 'GET' ? hop.method : 'GET',
+        url: new URL(location[1], hop.url).toString(),
+        headers: { ...first.headers },
+        body: droppedBody ? '' : first.body,
+      };
+      if (!next.url.startsWith('https:')) throw hostError('PERMISSION_DENIED', 'request blocked by security policy');
+      checkRedirect(rules.grants, next.method, next.url);
+      leftTheHost ||= !staysWithHost(first.url, next.url);
+      for (const name of [...(leftTheHost ? STAY_WITH_HOST : []), ...(droppedBody ? BODY_HEADERS : [])]) {
+        delete next.headers[name];
+      }
+      hop = next;
+    }
+  }
+
+  // -- Entities --
+
+  function answerEntity(stored: StoredEntity): AddonEntity {
+    return { ...structuredClone(stored.fields), createdAt: stored.createdAt, updatedAt: stored.updatedAt };
+  }
+
+  function needs(has: boolean, scope: string): void {
+    if (!has) throw hostError('PERMISSION_DENIED', `addon does not have ${scope} permission`);
+  }
+
+  function store(fields: EntityFields): { entity: AddonEntity; status: 'created' | 'updated' | 'unchanged' } {
+    const existing = entities.get(fields.serviceId);
+    if (existing !== undefined && !existing.own) {
+      throw hostError(
+        'PERMISSION_DENIED',
+        `upsert entity failed: entity ${JSON.stringify(fields.serviceId)} already exists from a different source and cannot be modified by this addon`,
+      );
+    }
+    const now = new Date().toISOString();
+    if (existing === undefined) {
+      const created: StoredEntity = { fields, createdAt: now, updatedAt: now, own: true };
+      entities.set(fields.serviceId, created);
+      return { entity: answerEntity(created), status: 'created' };
+    }
+    if (sameFields(existing.fields, fields)) return { entity: answerEntity(existing), status: 'unchanged' };
+    existing.fields = fields;
+    existing.updatedAt = now;
+    return { entity: answerEntity(existing), status: 'updated' };
+  }
+
+  // -- Secrets and state --
+
+  function checkSecretKey(key: string): void {
+    if (key === '') throw hostError('VALIDATION', 'secret key is required');
+    if (byteLength(key) > LIMITS.secretKeyBytes) {
+      throw hostError('VALIDATION', `secret key exceeds maximum length of ${LIMITS.secretKeyBytes}`);
+    }
+    if (/[\u0000-\u001f\u007f/\\]|\.\./.test(key)) throw hostError('VALIDATION', 'secret key contains invalid characters');
+  }
+
+  function checkStateKey(key: unknown): asserts key is string {
+    if (key === undefined || key === null || key === '') throw hostError('VALIDATION', 'ctx.state: a key is required');
+    if (typeof key !== 'string') throw hostError('VALIDATION', 'ctx.state: the key has to be a string');
+    if ([...key].length > LIMITS.stateKeyLength) {
+      throw hostError('VALIDATION', `ctx.state: a key has at most ${LIMITS.stateKeyLength} characters`);
+    }
+    if (/\p{Cc}/u.test(key)) throw hostError('VALIDATION', "ctx.state: a key can't hold control characters");
   }
 
   const ctx: AddonContext = {
@@ -456,210 +687,196 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     },
 
     config: {
-      get: (k: string) => config[k] ?? '',
+      get: (k: string) => config.get(String(k)) ?? '',
     },
 
     /**
      * Mock implementation of {@link AddonContext['http']['request']}.
      *
-     * Every invocation is appended to {@link httpRequests} before any
-     * matcher is evaluated, so requests are always captured even when an
-     * error is thrown.
+     * In Shoehorn's order: the types of the arguments, the method, the manifest's
+     * `permissions.network`, the size of the body, the headers. A call that fails one of them
+     * throws and sends nothing. What goes out is appended to {@link httpRequests} before any
+     * matcher is evaluated, so a request is captured even when an error matcher throws.
      *
-     * If a previously registered error matcher (via {@link mockHttpError}
-     * or similar helper) matches the given HTTP method and URL, this
-     * method will throw the configured error instead of returning a
-     * response.
-     *
-     * @throws {*} When an HTTP error matcher matches the request.
+     * @throws {*} When Shoehorn would refuse the call, or an HTTP error matcher matches the request.
      */
     http: {
       request: <T = unknown>(method: string, url: string, opts?: HttpRequestOptions): HttpResponse<T> => {
-        httpRequests.push({ method, url, options: opts });
-        // Check error matchers first
-        for (const entry of httpErrorMatchers) {
-          if (entry.matcher(method, url)) {
-            throw entry.error;
-          }
+        const read = readHttpRequest(method, url, opts);
+        const sentMethod = method.toUpperCase();
+        if (!HTTP_METHODS.has(sentMethod)) throw hostError('VALIDATION', `unsupported HTTP method: ${sentMethod}`);
+        checkRequest(rules.grants, sentMethod, url);
+        for (const name of read.unknown) {
+          warnUnknownOption(name, `ctx.http.request ignored the option ${JSON.stringify(name)}. It takes body, headers and timeout`);
         }
-        for (const entry of httpMatchers) {
-          if (entry.matcher(method, url)) {
-            return structuredClone(entry.response) as HttpResponse<T>;
-          }
+        const size = byteLength(read.body);
+        if (size > LIMITS.httpRequestBytes) {
+          throw hostError('VALIDATION', `request body size ${size} exceeds maximum ${LIMITS.httpRequestBytes} bytes`);
         }
-        return { status: 200, body: {} as T, headers: {} };
+        checkHeaders(read.headers);
+
+        const headers: Record<string, string> = {};
+        for (const [name, value] of Object.entries(read.headers)) headers[name.toLowerCase()] = value;
+        return send<T>({ method: sentMethod, url, headers, body: read.body }, method, opts);
       },
     },
 
     entities: {
+      // In Shoehorn's order for each call: the scope, the types of the arguments, then the rules.
       get: (id: string) => {
         entityOps.push({ op: 'get', args: id });
-        const found = entities.find(e => e.serviceId === id);
-        if (!found) throw new Error(`Entity not found: ${id}`);
-        return { entity: structuredClone(found) };
+        needs(readsEntities, 'entities:read');
+        const key = readTextArg('ctx.entities.get', 'id', id);
+        if (key === '') throw hostError('VALIDATION', 'entity id is required for get');
+        const found = entities.get(key);
+        return { entity: found === undefined ? null : answerEntity(found) };
       },
       list: (filter?: EntityListFilter) => {
         entityOps.push({ op: 'list', args: filter });
-        let result: AddonEntity[] = entities;
-        if (filter?.type) result = result.filter(e => e.type === filter.type);
-        if (filter?.lifecycle) result = result.filter(e => e.lifecycle === filter.lifecycle);
-        if (filter?.owner) result = result.filter(e => e.owner === filter.owner);
-        const total = result.length;
-        const offset = filter?.offset ?? 0;
-        const limit = filter?.limit ?? 50;
-        result = result.slice(offset, offset + limit);
-        return { entities: structuredClone(result), total };
+        needs(readsEntities, 'entities:read');
+        const by = readFilterArg('ctx.entities.list', filter);
+        // An owner is one from an entity's own file. An owner this addon wrote isn't found by it.
+        const found = [...entities.values()]
+          .filter(e => !by.type || e.fields.type === by.type)
+          .filter(e => !by.lifecycle || e.fields.lifecycle === by.lifecycle)
+          .filter(e => !by.owner || (!e.own && e.fields.owner === by.owner))
+          // By name, and by id where names are the same: the order paging relies on.
+          .sort((a, b) => {
+            if (a.fields.name !== b.fields.name) return a.fields.name < b.fields.name ? -1 : 1;
+            return a.fields.serviceId < b.fields.serviceId ? -1 : a.fields.serviceId > b.fields.serviceId ? 1 : 0;
+          });
+        const limit = Math.min(by.limit !== undefined && by.limit > 0 ? by.limit : LIMITS.entityListDefault, LIMITS.entityListMax);
+        const offset = by.offset !== undefined && by.offset > 0 ? by.offset : 0;
+        return { entities: found.slice(offset, offset + limit).map(answerEntity), total: found.length };
       },
-      upsert: (entity: Omit<AddonEntity, 'createdAt' | 'updatedAt'>) => {
+      upsert: (entity: AddonEntityInput) => {
         entityOps.push({ op: 'upsert', args: entity });
-        const requiredFields: (keyof AddonEntity)[] = ['serviceId', 'name', 'type'];
-        for (const field of requiredFields) {
-          // @ts-expect-error runtime validation of potentially incomplete input
-          if (!entity[field]) {
-            throw new Error(`Invalid entity for upsert: missing or empty required field "${String(field)}"`);
+        needs(writesEntities, 'entities:write');
+        const sent = viaJson('ctx.entities.upsert', 'the entity', entity);
+        if (sent === undefined || sent === null) throw hostError('VALIDATION', 'entity data is required for upsert');
+        return store(checkEntity(readEntityArg('ctx.entities.upsert', sent), addonMeta.id));
+      },
+      upsertMany: (batch: AddonEntityInput[]): EntityBatchResult => {
+        entityOps.push({ op: 'upsertMany', args: batch });
+        needs(writesEntities, 'entities:write');
+        const sent = viaJson('ctx.entities.upsertMany', 'the entities', batch);
+        if (!Array.isArray(sent)) throw hostError('VALIDATION', 'upsertMany takes an array of entities');
+        if (sent.length > LIMITS.entityBatch) {
+          throw hostError('VALIDATION', `upsertMany takes at most ${LIMITS.entityBatch} entities, and got ${sent.length}`);
+        }
+        const result: EntityBatchResult = { created: 0, updated: 0, unchanged: 0, failed: [] };
+        const seen = new Set<string>();
+        sent.forEach((item, index) => {
+          // What was read of the id before a wrong type stopped the reading is what the refusal names.
+          const read = { serviceId: '' };
+          try {
+            const fields = checkEntity(readEntityArg('ctx.entities.upsertMany', item, read), addonMeta.id);
+            if (seen.has(read.serviceId)) {
+              throw hostError('VALIDATION', 'an earlier entity in this call has the same serviceId');
+            }
+            seen.add(read.serviceId);
+            result[store(fields).status] += 1;
+          } catch (e) {
+            // Every refusal carries the code a thrown error would.
+            const refused = e as AddonError;
+            result.failed.push({ index, serviceId: read.serviceId, code: refused.code, error: refused.message });
           }
-        }
-        const now = new Date().toISOString();
-        const idx = entities.findIndex(e => e.serviceId === entity.serviceId);
-        const isUpdate = idx >= 0;
-        const createdAt = isUpdate ? entities[idx].createdAt : now;
-        const full: AddonEntity = { ...entity, createdAt, updatedAt: now } as AddonEntity;
-        if (isUpdate) {
-          entities[idx] = full;
-        } else {
-          entities.push(full);
-        }
-        return { entity: structuredClone(full), status: isUpdate ? 'updated' : 'created' };
+        });
+        return result;
       },
       delete: (id: string) => {
         entityOps.push({ op: 'delete', args: id });
-        const idx = entities.findIndex(e => e.serviceId === id);
-        if (idx < 0) throw new Error(`Entity not found: ${id}`);
-        entities.splice(idx, 1);
+        needs(writesEntities, 'entities:write');
+        const key = readTextArg('ctx.entities.delete', 'id', id);
+        if (key === '') throw hostError('VALIDATION', 'entity id is required for delete');
+        const found = entities.get(key);
+        if (found === undefined) throw hostError('NOT_FOUND', `delete entity failed: entity not found: ${key}`);
+        if (!found.own) {
+          throw hostError(
+            'PERMISSION_DENIED',
+            `delete entity failed: entity ${JSON.stringify(key)} is not owned by this addon and cannot be deleted`,
+          );
+        }
+        entities.delete(key);
         return { status: 'deleted' };
       },
     },
 
+    state: {
+      get: <T = unknown>(key: string): T | null => {
+        checkStateKey(key);
+        stateOps.push({ op: 'get', key });
+        const stored = stateStore.get(key);
+        return stored === undefined ? null : (JSON.parse(stored) as T);
+      },
+      set: (key: string, value: unknown): void => {
+        checkStateKey(key);
+        let json: string | undefined;
+        try {
+          json = JSON.stringify(value) as string | undefined;
+        } catch {
+          throw hostError('VALIDATION', "ctx.state.set: the value can't be written as JSON");
+        }
+        if (json === undefined) {
+          throw hostError('VALIDATION', `ctx.state: the value of ${JSON.stringify(key)} can't be stored as JSON`);
+        }
+        const bytes = byteLength(json);
+        if (bytes > LIMITS.stateValueBytes) {
+          throw hostError(
+            'VALIDATION',
+            `ctx.state: the value of ${JSON.stringify(key)} is ${bytes} bytes as JSON, and ${LIMITS.stateValueBytes} is the most`,
+          );
+        }
+        if (!stateStore.has(key) && stateStore.size >= LIMITS.stateKeys) {
+          throw hostError(
+            'VALIDATION',
+            `ctx.state: ${JSON.stringify(key)} would be one key too many, and ${LIMITS.stateKeys} is the most`,
+          );
+        }
+        stateOps.push({ op: 'set', key, value });
+        stateStore.set(key, json);
+      },
+      delete: (key: string): void => {
+        checkStateKey(key);
+        stateOps.push({ op: 'delete', key });
+        stateStore.delete(key);
+      },
+    },
+
     secrets: {
-      get: (key: string) => secrets[key] ?? '',
-      list: () => Object.keys(secrets),
+      get: (key: string) => {
+        needs(readsSecrets, 'secrets:read');
+        const name = readTextArg('ctx.secrets.get', 'key', key);
+        checkSecretKey(name);
+        if (!rules.secretKeys.has(name)) {
+          warnUndeclaredSecret(name, `secret ${JSON.stringify(name)} isn't declared in the manifest. Add it to addon.config with type "secret"`);
+        }
+        return secrets.get(name) ?? '';
+      },
+      list: () => {
+        needs(readsSecrets, 'secrets:read');
+        return [...secrets.keys()].sort();
+      },
     },
 
     addon: addonMeta,
-
-    // -- Optional adapter mocks (gated by `adapters` option) --
-
-    ...(enabledAdapters.has('cache') ? { cache: {
-      get: <T = unknown>(key: string): T | null => {
-        cacheOps.push({ op: 'get', key });
-        return cacheStore.has(key) ? (cacheStore.get(key) as T) : null;
-      },
-      set: (key: string, value: unknown, ttlSeconds?: number): void => {
-        const entry: CapturedCacheOp = { op: 'set', key, value };
-        if (ttlSeconds !== undefined) entry.ttl = ttlSeconds;
-        cacheOps.push(entry);
-        cacheStore.set(key, value);
-      },
-      delete: (key: string): void => {
-        cacheOps.push({ op: 'delete', key });
-        cacheStore.delete(key);
-      },
-      has: (key: string): boolean => {
-        cacheOps.push({ op: 'has', key });
-        return cacheStore.has(key);
-      },
-    } } : {}),
-
-    ...(enabledAdapters.has('events') ? { events: {
-      publish: (topic: string, payload: unknown, key?: string): void => {
-        const entry: CapturedEventOp = { op: 'publish', topic, payload };
-        if (key !== undefined) entry.key = key;
-        eventOps.push(entry);
-      },
-      subscribe: (topic: string, _handler: EventHandler): void => {
-        eventOps.push({ op: 'subscribe', topic });
-      },
-    } } : {}),
-
-    ...(enabledAdapters.has('db') ? { db: {
-      query: (sql: string, params?: unknown[]): DbQueryResult => {
-        const entry: CapturedDbOp = { sql };
-        if (params !== undefined) entry.params = params;
-        dbOps.push(entry);
-        for (const m of dbMatchers) {
-          if (m.matcher(sql)) {
-            return m.result;
-          }
-        }
-        return { rows: [], rowCount: 0 };
-      },
-    } } : {}),
-
-    ...(enabledAdapters.has('search') ? { search: {
-      search: (index: string, query: string, searchOptions?: SearchOptions): SearchResult => {
-        const entry: CapturedSearchOp = { index, query };
-        if (searchOptions !== undefined) entry.options = searchOptions;
-        searchOps.push(entry);
-        for (const m of searchMatchers) {
-          if (m.matcher(index, query)) {
-            return m.result;
-          }
-        }
-        return { hits: [], totalHits: 0, query };
-      },
-    } } : {}),
-
-    ...(enabledAdapters.has('kv') ? { kv: {
-      get: <T = unknown>(key: string): T | null => {
-        kvOps.push({ op: 'get', key });
-        return kvStore.has(key) ? (kvStore.get(key) as T) : null;
-      },
-      set: (key: string, value: unknown): void => {
-        kvOps.push({ op: 'set', key, value });
-        kvStore.set(key, value);
-      },
-      delete: (key: string): void => {
-        kvOps.push({ op: 'delete', key });
-        kvStore.delete(key);
-      },
-      list: (prefix?: string): string[] => {
-        const entry: CapturedKvOp = { op: 'list' };
-        if (prefix !== undefined) entry.prefix = prefix;
-        kvOps.push(entry);
-        const keys = Array.from(kvStore.keys());
-        return prefix ? keys.filter(k => k.startsWith(prefix)) : keys;
-      },
-      has: (key: string): boolean => {
-        kvOps.push({ op: 'has', key });
-        return kvStore.has(key);
-      },
-    } } : {}),
-
-    ...(enabledAdapters.has('notifications') ? { notifications: {
-      send: (userId: string, title: string, body: string, notifOptions?: NotificationOptions): void => {
-        const entry: CapturedNotificationOp = { op: 'send', userId, title, body };
-        if (notifOptions !== undefined) entry.options = notifOptions;
-        notificationOps.push(entry);
-      },
-      broadcast: (title: string, body: string, notifOptions?: NotificationOptions): void => {
-        const entry: CapturedNotificationOp = { op: 'broadcast', title, body };
-        if (notifOptions !== undefined) entry.options = notifOptions;
-        notificationOps.push(entry);
-      },
-    } } : {}),
+    shoehorn: { version: shoehornVersion },
   };
+
+  function clearCaptures(): void {
+    logs.length = 0;
+    httpRequests.length = 0;
+    entityOps.length = 0;
+    stateOps.length = 0;
+    for (const said of warnings) said.clear();
+  }
 
   return {
     ctx,
     logs,
     httpRequests,
     entityOps,
-    cacheOps,
-    eventOps,
-    dbOps,
-    searchOps,
-    kvOps,
-    notificationOps,
+    stateOps,
     mockHttpResponse(
       matcher: (method: string, url: string) => boolean,
       response: HttpResponse,
@@ -672,49 +889,24 @@ export function createMockCtx(options?: MockCtxOptions): MockCtxResult {
     ): void {
       httpErrorMatchers.push({ matcher, error });
     },
-    mockDbResult(
-      matcher: (sql: string) => boolean,
-      result: DbQueryResult,
+    mockHttpFailure(
+      matcher: (method: string, url: string) => boolean,
+      kind: 'connection' | 'timeout' | 'dns' = 'connection',
     ): void {
-      dbMatchers.push({ matcher, result });
-    },
-    mockSearchResult(
-      matcher: (index: string, query: string) => boolean,
-      result: SearchResult,
-    ): void {
-      searchMatchers.push({ matcher, result });
+      httpErrorMatchers.push({ matcher, error: hostError('UPSTREAM', HTTP_FAILURES[kind]) });
     },
     reset(): void {
-      logs.length = 0;
-      httpRequests.length = 0;
-      entityOps.length = 0;
-      cacheOps.length = 0;
-      eventOps.length = 0;
-      dbOps.length = 0;
-      searchOps.length = 0;
-      kvOps.length = 0;
-      notificationOps.length = 0;
+      clearCaptures();
     },
     /** Clear everything: captures, matchers, and all stores. */
     resetAll(): void {
-      logs.length = 0;
-      httpRequests.length = 0;
-      entityOps.length = 0;
-      cacheOps.length = 0;
-      eventOps.length = 0;
-      dbOps.length = 0;
-      searchOps.length = 0;
-      kvOps.length = 0;
-      notificationOps.length = 0;
+      clearCaptures();
       httpMatchers.length = 0;
       httpErrorMatchers.length = 0;
-      dbMatchers.length = 0;
-      searchMatchers.length = 0;
-      entities.length = 0;
-      config = {};
-      secrets = {};
-      cacheStore.clear();
-      kvStore.clear();
+      entities.clear();
+      config.clear();
+      secrets.clear();
+      stateStore.clear();
     },
   };
 }

@@ -1,3 +1,5 @@
+// Not supported in the SDK preview: Shoehorn 0.8.0 doesn't load addon UI. Kept so that existing
+// projects still build.
 export type {
   AddonComponent,
   AddonTabProps,

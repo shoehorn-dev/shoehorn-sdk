@@ -1,0 +1,15 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "description": 4096,
+    "id": 200,
+    "lifecycle": 50,
+    "links": 20,
+    "name": 255,
+    "owner": 255,
+    "status": "created",
+    "tags": 50,
+    "tier": 50
+  }
+}

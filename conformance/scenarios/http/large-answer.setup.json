@@ -1,0 +1,6 @@
+{
+  "http": [
+    { "method": "GET", "url": "https://api.example.com/at-the-limit", "status": 200, "headers": { "Content-Type": "text/plain" }, "bodyBytes": 1048576 },
+    { "method": "GET", "url": "https://api.example.com/over-the-limit", "status": 200, "headers": { "Content-Type": "text/plain" }, "bodyBytes": 1048577 }
+  ]
+}

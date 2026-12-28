@@ -1,0 +1,82 @@
+{
+  "manifest": {
+    "schemaVersion": 1,
+    "kind": "addon",
+    "metadata": {
+      "slug": "conformance",
+      "name": "Conformance",
+      "version": "1.2.3",
+      "description": "Runs the conformance scenarios",
+      "author": { "name": "Shoehorn" },
+      "category": "integrations",
+      "tier": "free"
+    },
+    "addon": {
+      "tier": "scripted",
+      "runtime": "quickjs",
+      "permissions": {
+        "network": [
+          { "url": "https://api.example.com/*", "methods": ["GET", "POST"] },
+          { "url": "https://files.example.com/v1/*", "methods": ["GET"] }
+        ],
+        "shoehorn": ["entities:read", "entities:write", "secrets:read"]
+      },
+      "config": {
+        "region": { "label": "Region", "type": "text" },
+        "max_results": { "label": "Most results", "type": "text" },
+        "api_token": { "label": "API token", "type": "secret" },
+        "webhook_secret": { "label": "Webhook secret", "type": "secret" }
+      }
+    }
+  },
+  "shoehornVersion": "0.8.0",
+  "config": { "region": "eu-north", "max_results": 50 },
+  "secrets": { "api_token": "token-123" },
+  "catalog": [
+    {
+      "serviceId": "payments-api",
+      "name": "Payments API",
+      "type": "service",
+      "tier": "critical",
+      "lifecycle": "production",
+      "description": "Takes card payments",
+      "owner": "team-payments",
+      "tags": ["payments", "pci"],
+      "links": [{ "name": "Runbook", "url": "https://wiki.example.com/payments", "icon": "book" }]
+    },
+    { "serviceId": "billing-lib", "name": "Billing library", "type": "library", "lifecycle": "experimental", "description": "Shared invoice code", "owner": "team-payments" },
+    { "serviceId": "checkout-web", "name": "Checkout", "type": "website", "lifecycle": "production", "description": "The checkout pages", "owner": "team-web" }
+  ],
+  "state": { "cursor": { "page": 3, "done": false } },
+  "http": [
+    {
+      "method": "GET",
+      "url": "https://api.example.com/items",
+      "status": 200,
+      "headers": { "Content-Type": "application/json", "Retry-After": "5", "X-Request-Id": "req-1", "Set-Cookie": "session=abc", "Server": "nginx" },
+      "body": "{\"items\":[{\"id\":1,\"name\":\"One\"},{\"id\":2,\"name\":\"Two\"}],\"next\":null}"
+    },
+    { "method": "POST", "url": "https://api.example.com/items", "status": 201, "headers": { "Content-Type": "application/json" }, "body": "{\"id\":3}" },
+    { "method": "GET", "url": "https://api.example.com/text", "status": 200, "headers": { "Content-Type": "text/plain" }, "body": "plain text" },
+    { "method": "GET", "url": "https://api.example.com/json-as-text", "status": 200, "headers": { "Content-Type": "text/plain" }, "body": "{\"parsed\":true}" },
+    { "method": "GET", "url": "https://api.example.com/quoted", "status": 200, "headers": { "Content-Type": "application/json" }, "body": "\"just a string\"" },
+    { "method": "GET", "url": "https://api.example.com/number", "status": 200, "headers": { "Content-Type": "application/json" }, "body": "42" },
+    { "method": "GET", "url": "https://api.example.com/empty", "status": 204 },
+    { "method": "GET", "url": "https://api.example.com/missing", "status": 404, "headers": { "Content-Type": "application/json" }, "body": "{\"error\":\"not found\"}" },
+    { "method": "GET", "url": "https://api.example.com/broken", "status": 500, "headers": { "Content-Type": "text/plain" }, "body": "upstream exploded" },
+    { "method": "POST", "url": "https://api.example.com/created", "status": 201, "headers": { "Content-Type": "application/json", "Location": "/items/7" }, "body": "{\"id\":7}" },
+    { "method": "GET", "url": "https://api.example.com/moved-nowhere", "status": 302, "headers": { "Content-Type": "text/plain" }, "body": "moved, without saying where" },
+    { "method": "GET", "url": "https://files.example.com/v1/report", "status": 200, "headers": { "Content-Type": "application/json" }, "body": "{\"ok\":true}" },
+    { "method": "GET", "url": "https://api.example.com/moved", "status": 302, "headers": { "Location": "https://api.example.com/items" } },
+    { "method": "GET", "url": "https://api.example.com/to-files", "status": 302, "headers": { "Location": "https://files.example.com/v1/report" } },
+    { "method": "GET", "url": "https://api.example.com/elsewhere", "status": 302, "headers": { "Location": "https://other.example.org/landing" } },
+    { "method": "POST", "url": "https://api.example.com/see-other", "status": 303, "headers": { "Location": "https://api.example.com/items" } },
+    { "method": "POST", "url": "https://api.example.com/keep-method", "status": 307, "headers": { "Location": "https://files.example.com/v1/report" } },
+    { "method": "POST", "url": "https://api.example.com/repeat", "status": 307, "headers": { "Location": "https://api.example.com/items" } },
+    { "method": "GET", "url": "https://api.example.com/loop", "status": 302, "headers": { "Location": "https://api.example.com/loop" } },
+    { "method": "GET", "url": "https://api.example.com/to-http", "status": 302, "headers": { "Location": "http://api.example.com/items" } },
+    { "method": "GET", "url": "https://api.example.com/fails/timeout", "fails": "timeout" },
+    { "method": "GET", "url": "https://api.example.com/fails/dns", "fails": "dns" },
+    { "method": "GET", "url": "https://api.example.com/fails/connection", "fails": "connection" }
+  ]
+}

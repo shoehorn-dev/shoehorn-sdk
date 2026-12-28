@@ -1,0 +1,25 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "url": "https://api.example.com/items"
+    }
+  ],
+  "result": {
+    "empty": "VALIDATION: unsupported HTTP method: ",
+    "head": "VALIDATION: unsupported HTTP method: HEAD",
+    "lowerCase": 200,
+    "mixedCase": 201,
+    "options": "VALIDATION: unsupported HTTP method: OPTIONS",
+    "trace": "VALIDATION: unsupported HTTP method: TRACE"
+  }
+}

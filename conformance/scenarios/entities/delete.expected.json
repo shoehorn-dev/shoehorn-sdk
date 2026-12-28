@@ -1,0 +1,18 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "again": "threw: NOT_FOUND: delete entity failed: entity not found: conformance:mine",
+    "emptyId": "threw: VALIDATION: entity id is required for delete",
+    "gone": {
+      "entity": null
+    },
+    "mine": {
+      "status": "deleted"
+    },
+    "neverThere": "threw: NOT_FOUND: delete entity failed: entity not found: conformance:none",
+    "noId": "threw: VALIDATION: entity id is required for delete",
+    "someoneElses": "threw: PERMISSION_DENIED: delete entity failed: entity \"payments-api\" is not owned by this addon and cannot be deleted",
+    "stillThere": "Payments API"
+  }
+}

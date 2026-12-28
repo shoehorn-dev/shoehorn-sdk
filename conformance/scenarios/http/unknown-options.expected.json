@@ -1,0 +1,31 @@
+{
+  "logs": [
+    [
+      "warn",
+      "ctx.http.request ignored the option \"timeoutMs\". It takes body, headers and timeout"
+    ],
+    [
+      "warn",
+      "ctx.http.request ignored the option \"retries\". It takes body, headers and timeout"
+    ],
+    [
+      "warn",
+      "ctx.http.request ignored the option \"query\". It takes body, headers and timeout"
+    ]
+  ],
+  "requests": [
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    }
+  ],
+  "result": "sent"
+}

@@ -1,0 +1,42 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "addon": [
+      "id",
+      "tier",
+      "version"
+    ],
+    "config": [
+      "get"
+    ],
+    "entities": [
+      "delete",
+      "get",
+      "list",
+      "upsert",
+      "upsertMany"
+    ],
+    "http": [
+      "request"
+    ],
+    "log": [
+      "debug",
+      "error",
+      "info",
+      "warn"
+    ],
+    "secrets": [
+      "get",
+      "list"
+    ],
+    "shoehorn": [
+      "version"
+    ],
+    "state": [
+      "delete",
+      "get",
+      "set"
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "all": {
+      "ids": [
+        "billing-lib",
+        "checkout-web",
+        "conformance:mine",
+        "payments-api",
+        "conformance:aaa"
+      ],
+      "total": 5
+    },
+    "emptyFilter": {
+      "ids": [
+        "billing-lib",
+        "checkout-web",
+        "conformance:mine",
+        "payments-api",
+        "conformance:aaa"
+      ],
+      "total": 5
+    },
+    "filtersShoehornDoesNotKnow": {
+      "ids": [
+        "billing-lib",
+        "checkout-web",
+        "conformance:mine",
+        "payments-api",
+        "conformance:aaa"
+      ],
+      "total": 5
+    },
+    "keys": [
+      "entities",
+      "total"
+    ],
+    "noMatch": {
+      "ids": [],
+      "total": 0
+    },
+    "production": {
+      "ids": [
+        "checkout-web",
+        "conformance:mine",
+        "payments-api"
+      ],
+      "total": 3
+    },
+    "productionServices": {
+      "ids": [
+        "conformance:mine",
+        "payments-api"
+      ],
+      "total": 2
+    },
+    "services": {
+      "ids": [
+        "conformance:mine",
+        "payments-api"
+      ],
+      "total": 2
+    },
+    "typeInCapitals": {
+      "ids": [],
+      "total": 0
+    }
+  }
+}

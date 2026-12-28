@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   check:
-    # Never a self-hosted runner: a pull request from a fork runs its own code here.
+    # A public repository can't use the org's own runners.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:

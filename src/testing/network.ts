@@ -53,20 +53,40 @@ function readUrl(raw: string): Target {
   };
 }
 
+/** Why Shoehorn can't read a URL, or `null` when it can. */
+function unreadable(raw: string): string | null {
+  const url = raw.split('#', 1)[0];
+  const parse = `invalid URL: parse ${JSON.stringify(url)}: `;
+  if (/[\u0000-\u001f\u007f]/.test(url)) return `${parse}net/url: invalid control character in URL`;
+  const escape = /%(?![0-9A-Fa-f]{2}).{0,2}/.exec(readUrl(url).path);
+  return escape ? `${parse}invalid URL escape ${JSON.stringify(escape[0])}` : null;
+}
+
+/** Escapes read. Bytes that aren't text don't keep the rest from being read. */
+function unescaped(text: string): string {
+  return text.replace(/(?:%[0-9A-Fa-f]{2})+/g, run =>
+    new TextDecoder('utf-8', { ignoreBOM: true }).decode(Uint8Array.from(run.slice(1).split('%'), hex => parseInt(hex, 16))),
+  );
+}
+
 /** The path with escapes read and `.` and `..` resolved, which is what a pattern is held against. */
 function cleanPath(path: string): string {
-  let decoded = path;
-  try {
-    decoded = decodeURIComponent(path);
-  } catch {
-    // Not valid escapes: compare it as written.
-  }
   const parts: string[] = [];
-  for (const part of decoded.split('/')) {
+  for (const part of unescaped(path).split('/')) {
     if (part === '..') parts.pop();
     else if (part !== '' && part !== '.') parts.push(part);
   }
   return `/${parts.join('/')}`;
+}
+
+/**
+ * A path with a `..` that servers resolve differently: next to a doubled slash, an escaped one, a
+ * backslash or a `;`. The request is sent as it was written, so no pattern with a path allows it.
+ */
+function stepsBackUnclearly(path: string): boolean {
+  const text = unescaped(path);
+  if (!/\/\/|[\\;]/.test(text) && !/%2f/i.test(path)) return false;
+  return text.split(/[/\\]/).some(part => part.split(';', 1)[0] === '..');
 }
 
 function matches(grant: NetworkGrant, target: Target): boolean {
@@ -78,6 +98,7 @@ function matches(grant: NetworkGrant, target: Target): boolean {
   }
   if ((grant.port || '443') !== (target.port || '443')) return false;
   if (grant.path === '/*') return true;
+  if (stepsBackUnclearly(target.path)) return false;
   const path = cleanPath(target.path);
   if (grant.path.endsWith('/*')) {
     const prefix = grant.path.slice(0, -2);
@@ -139,6 +160,8 @@ export function parseGrants(network: unknown): NetworkGrant[] {
 
 /** Refuses a request the addon's `permissions.network` doesn't allow. */
 export function checkRequest(grants: NetworkGrant[], method: string, url: string): void {
+  const reason = unreadable(url);
+  if (reason !== null) throw hostError('VALIDATION', `http request blocked: invalid request URL: ${reason}`);
   const target = readUrl(url);
   if (/[^\u0000-\u007f]/.test(target.host)) {
     throw hostError('VALIDATION', 'http request blocked: invalid request URL: non-ASCII character in hostname');

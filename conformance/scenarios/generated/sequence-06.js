@@ -16,21 +16,25 @@ function scenario() {
     return e && [e.serviceId, e.name, e.type, e.tier || null, e.lifecycle || null, e.description || null, e.owner || null, e.tags || null, e.links || null];
   }
   step("entities.upsert { serviceId: \"conformance:taken\", name: \"Comma\", type: \"service\", tags: [\"a,b\"] }", function () { var r = ctx.entities.upsert({ serviceId: "conformance:taken", name: "Comma", type: "service", tags: ["a,b"] }); return [r.status, show(r.entity)]; });
-  step("state.delete a", function () { return typeof ctx.state.delete("a"); });
-  step("entities.get conformance:one", function () { return show(ctx.entities.get("conformance:one").entity); });
+  step("state.set a null", function () { return typeof ctx.state.set("a", null); });
+  step("entities.upsert { serviceId: \"payments-api\", name: \"\", type: \"service\" }", function () { var r = ctx.entities.upsert({ serviceId: "payments-api", name: "", type: "service" }); return [r.status, show(r.entity)]; });
+  step("entities.upsert { serviceId: \"conformance:two\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }", function () { var r = ctx.entities.upsert({ serviceId: "conformance:two", name: "Two", type: "library", owner: "team-x", links: [{ name: "Docs", url: "https://docs.example.com/" }] }); return [r.status, show(r.entity)]; });
+  step("entities.delete conformance:two", function () { return ctx.entities.delete("conformance:two").status; });
   step("entities.upsert { serviceId: \"conformance:taken\", name: \"\", type: \"service\" }", function () { var r = ctx.entities.upsert({ serviceId: "conformance:taken", name: "", type: "service" }); return [r.status, show(r.entity)]; });
-  step("entities.get conformance:taken", function () { return show(ctx.entities.get("conformance:taken").entity); });
-  step("entities.upsert { serviceId: \"conformance:taken\", name: \"Comma\", type: \"service\", tags: [\"a,b\"] }", function () { var r = ctx.entities.upsert({ serviceId: "conformance:taken", name: "Comma", type: "service", tags: ["a,b"] }); return [r.status, show(r.entity)]; });
-  step("entities.list", function () { var r = ctx.entities.list({}); return [r.total, r.entities.map(function (e) { return e.serviceId; }).sort()]; });
-  step("entities.upsert { serviceId: \"conformance:taken\", name: \"\", type: \"service\" }", function () { var r = ctx.entities.upsert({ serviceId: "conformance:taken", name: "", type: "service" }); return [r.status, show(r.entity)]; });
-  step("secrets.get never_declared", function () { return ctx.secrets.get("never_declared"); });
   step("entities.delete payments-api", function () { return ctx.entities.delete("payments-api").status; });
-  step("entities.upsert { serviceId: \"payments-api\", name: \"\", type: \"service\" }", function () { var r = ctx.entities.upsert({ serviceId: "payments-api", name: "", type: "service" }); return [r.status, show(r.entity)]; });
-  step("state.get b", function () { return ctx.state.get("b"); });
-  step("entities.upsert { serviceId: \"payments-api\", name: \"\", type: \"service\" }", function () { var r = ctx.entities.upsert({ serviceId: "payments-api", name: "", type: "service" }); return [r.status, show(r.entity)]; });
-  step("state.delete cursor", function () { return typeof ctx.state.delete("cursor"); });
-  step("state.get b", function () { return ctx.state.get("b"); });
-  step("state.get a", function () { return ctx.state.get("a"); });
+  step("entities.delete conformance:two", function () { return ctx.entities.delete("conformance:two").status; });
+  step("entities.upsert { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", description: \"With a description\", lifecycle: \"production\", tier: \"low\" }", function () { var r = ctx.entities.upsert({ serviceId: "conformance:one", name: "Two", type: "library", owner: "team-x", description: "With a description", lifecycle: "production", tier: "low" }); return [r.status, show(r.entity)]; });
+  step("entities.list", function () { var r = ctx.entities.list({}); return [r.total, r.entities.map(function (e) { return e.serviceId; }).sort()]; });
+  step("state.set cursor \"text\"", function () { return typeof ctx.state.set("cursor", "text"); });
+  step("state.set cursor \"text\"", function () { return typeof ctx.state.set("cursor", "text"); });
+  step("entities.upsert { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }", function () { var r = ctx.entities.upsert({ serviceId: "conformance:one", name: "One again", type: "service", tags: [" a ", "b"] }); return [r.status, show(r.entity)]; });
+  step("entities.upsert { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }", function () { var r = ctx.entities.upsert({ serviceId: "conformance:one", name: "One again", type: "service", tags: ["a", "b"] }); return [r.status, show(r.entity)]; });
+  step("secrets.get never_declared", function () { return ctx.secrets.get("never_declared"); });
+  step("entities.upsert { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }", function () { var r = ctx.entities.upsert({ serviceId: "conformance:one", name: "One again", type: "service", tags: [" a ", "b"] }); return [r.status, show(r.entity)]; });
+  step("entities.delete conformance:one", function () { return ctx.entities.delete("conformance:one").status; });
+  step("entities.upsertMany [{ serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }, { serviceId: \"conformance:taken\", name: \"\", type: \"service\" }, { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }]", function () { var r = ctx.entities.upsertMany([{ serviceId: "conformance:one", name: "One again", type: "service", tags: [" a ", "b"] }, { serviceId: "conformance:taken", name: "", type: "service" }, { serviceId: "conformance:one", name: "Two", type: "library", owner: "team-x", links: [{ name: "Docs", url: "https://docs.example.com/" }] }]); return [r.created, r.updated, r.unchanged, r.failed.map(function (f) { return [f.index, f.serviceId, f.code]; })]; });
+  step("entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"Service\" }", function () { var r = ctx.entities.upsert({ serviceId: "conformance:one", name: "One", type: "Service" }); return [r.status, show(r.entity)]; });
+  step("entities.get conformance:one", function () { return show(ctx.entities.get("conformance:one").entity); });
   // What is there after all of it. A call that changed nothing where it should have, or
   // something where it shouldn't, shows here whatever the sequence did next.
   step("at the end: state", function () { return ["cursor", "a", "b"].map(function (key) { return [key, ctx.state.get(key)]; }); });

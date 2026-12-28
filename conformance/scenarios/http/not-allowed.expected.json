@@ -18,11 +18,33 @@
       "headers": {},
       "method": "GET",
       "url": "https://files.example.com/v1"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://files.example.com/v1/old/%2e%2e/report"
+    },
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://files.example.com/v1/group%2Fname"
     }
   ],
   "result": {
     "aPathThatOnlyStartsTheSame": "PERMISSION_DENIED: http request blocked: GET https://files.example.com/v10/report isn't allowed by this addon's permissions.network",
+    "aTab": "VALIDATION: http request blocked: invalid request URL: invalid URL: parse \"https://files.example.com/v1/a\\tb\": net/url: invalid control character in URL",
+    "anEscapeThatIsNone": "VALIDATION: http request blocked: invalid request URL: invalid URL: parse \"https://files.example.com/v1/%zz\": invalid URL escape \"%zz\"",
+    "backBesideBytesThatAreNoText": "PERMISSION_DENIED: http request blocked: GET https://files.example.com/v1/..%2fv2/%ff isn't allowed by this addon's permissions.network",
+    "backInsideThePath": 200,
     "backOutOfThePath": "PERMISSION_DENIED: http request blocked: GET https://files.example.com/v1/../v2/report isn't allowed by this addon's permissions.network",
+    "backOverABackslash": "PERMISSION_DENIED: http request blocked: GET https://files.example.com/v1/..%5cv2/report isn't allowed by this addon's permissions.network",
+    "backOverADoubledSlash": "PERMISSION_DENIED: http request blocked: GET https://files.example.com/v2//../v1/report isn't allowed by this addon's permissions.network",
+    "backOverALetter": "PERMISSION_DENIED: http request blocked: GET https://files.example.com/v1%2fa//../v2/report isn't allowed by this addon's permissions.network",
+    "backOverAParameter": "PERMISSION_DENIED: http request blocked: GET https://files.example.com/v1/..;/v2/report isn't allowed by this addon's permissions.network",
+    "backOverAnEscapedSlash": "PERMISSION_DENIED: http request blocked: GET https://files.example.com/v2/x%2f../../v1/report isn't allowed by this addon's permissions.network",
+    "escapedSlashInsideThePath": 200,
     "insideThePath": 200,
     "methodNotListed": "PERMISSION_DENIED: http request blocked: DELETE https://api.example.com/items isn't allowed: this addon's permissions.network allows only GET, POST there",
     "methodNotListedForThatHost": "PERMISSION_DENIED: http request blocked: POST https://files.example.com/v1/report isn't allowed: this addon's permissions.network allows only GET there",

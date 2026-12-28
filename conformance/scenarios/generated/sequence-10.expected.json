@@ -8,28 +8,43 @@
   "requests": [],
   "result": [
     [
-      "state.set a [1,2,3]",
+      "config.get max_results",
+      "50"
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }",
+      "threw PERMISSION_DENIED: upsert entity failed: entity \"conformance:taken\" already exists from a different source and cannot be modified by this addon"
+    ],
+    [
+      "state.delete a",
       "undefined"
     ],
     [
-      "entities.delete conformance:one",
-      "threw NOT_FOUND: delete entity failed: entity not found: conformance:one"
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"\", type: \"service\" }",
+      "threw VALIDATION: entity name is required"
     ],
     [
-      "entities.delete conformance:taken",
-      "threw PERMISSION_DENIED: delete entity failed: entity \"conformance:taken\" is not owned by this addon and cannot be deleted"
+      "state.get cursor",
+      {
+        "done": false,
+        "page": 3
+      }
     ],
     [
-      "state.set b null",
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"One\", type: \"Service\" }",
+      "threw PERMISSION_DENIED: upsert entity failed: entity \"conformance:taken\" already exists from a different source and cannot be modified by this addon"
+    ],
+    [
+      "config.get missing",
+      ""
+    ],
+    [
+      "secrets.get never_declared",
+      ""
+    ],
+    [
+      "state.delete cursor",
       "undefined"
-    ],
-    [
-      "state.set cursor null",
-      "undefined"
-    ],
-    [
-      "entities.get conformance:one",
-      null
     ],
     [
       "state.get cursor",
@@ -48,83 +63,75 @@
       ]
     ],
     [
-      "config.get region",
-      "eu-north"
+      "entities.delete conformance:taken",
+      "threw PERMISSION_DENIED: delete entity failed: entity \"conformance:taken\" is not owned by this addon and cannot be deleted"
     ],
     [
-      "entities.upsertMany [{ serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }, { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }, { serviceId: \"conformance:taken\", name: \"Comma\", type: \"service\", tags: [\"a,b\"] }]",
-      [
-        1,
-        0,
-        0,
-        [
-          [
-            1,
-            "conformance:one",
-            "VALIDATION"
-          ],
-          [
-            2,
-            "conformance:taken",
-            "VALIDATION"
-          ]
-        ]
-      ]
+      "entities.get conformance:one",
+      null
     ],
     [
-      "entities.upsert { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", description: \"With a description\", lifecycle: \"production\", tier: \"low\" }",
-      [
-        "updated",
-        [
-          "conformance:one",
-          "Two",
-          "library",
-          "low",
-          "production",
-          "With a description",
-          "team-x",
-          null,
-          null
-        ]
-      ]
-    ],
-    [
-      "secrets.get never_declared",
+      "config.get missing",
       ""
     ],
     [
-      "entities.delete payments-api",
-      "threw PERMISSION_DENIED: delete entity failed: entity \"payments-api\" is not owned by this addon and cannot be deleted"
-    ],
-    [
       "entities.list",
       [
-        5,
+        4,
         [
           "billing-lib",
           "checkout-web",
-          "conformance:one",
           "conformance:taken",
           "payments-api"
         ]
       ]
     ],
     [
+      "entities.get payments-api",
+      [
+        "payments-api",
+        "Payments API",
+        "service",
+        "critical",
+        "production",
+        "Takes card payments",
+        "team-payments",
+        [
+          "payments",
+          "pci"
+        ],
+        [
+          {
+            "icon": "book",
+            "name": "Runbook",
+            "url": "https://wiki.example.com/payments"
+          }
+        ]
+      ]
+    ],
+    [
+      "entities.get conformance:one",
+      null
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"A team\", type: \"team\" }",
+      "threw VALIDATION: addons can't write team entities; teams come from your identity provider or Admin > People & Access > Teams"
+    ],
+    [
       "entities.list",
       [
-        5,
+        4,
         [
           "billing-lib",
           "checkout-web",
-          "conformance:one",
           "conformance:taken",
           "payments-api"
         ]
       ]
     ],
     [
-      "state.set b null",
-      "undefined"
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"One\", type: \"Service\" }",
+      "threw PERMISSION_DENIED: upsert entity failed: entity \"conformance:taken\" already exists from a different source and cannot be modified by this addon"
     ],
     [
       "at the end: state",
@@ -135,11 +142,7 @@
         ],
         [
           "a",
-          [
-            1,
-            2,
-            3
-          ]
+          null
         ],
         [
           "b",
@@ -150,17 +153,7 @@
     [
       "at the end: entities",
       [
-        [
-          "conformance:one",
-          "Two",
-          "library",
-          "low",
-          "production",
-          "With a description",
-          "team-x",
-          null,
-          null
-        ],
+        null,
         null,
         [
           "payments-api",
@@ -198,11 +191,10 @@
     [
       "at the end: the list",
       [
-        5,
+        4,
         [
           "billing-lib",
           "checkout-web",
-          "conformance:one",
           "conformance:taken",
           "payments-api"
         ]

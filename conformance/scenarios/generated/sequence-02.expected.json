@@ -1,12 +1,23 @@
 {
-  "logs": [
-    [
-      "warn",
-      "secret \"never_declared\" isn't declared in the manifest. Add it to addon.config with type \"secret\""
-    ]
-  ],
+  "logs": [],
   "requests": [],
   "result": [
+    [
+      "entities.upsert { serviceId: \"payments-api\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }",
+      "threw VALIDATION: entity serviceId \"payments-api\" must start with \"conformance:\", as in \"conformance:item-1\""
+    ],
+    [
+      "state.get b",
+      null
+    ],
+    [
+      "config.get max_results",
+      "50"
+    ],
+    [
+      "state.delete a",
+      "undefined"
+    ],
     [
       "entities.get payments-api",
       [
@@ -31,23 +42,71 @@
       ]
     ],
     [
-      "entities.upsertMany [{ serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }, { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }, { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }]",
+      "entities.upsertMany [{ serviceId: \"conformance:taken\", name: \"One\", type: \"Service\" }, { serviceId: \"conformance:two\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }, { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }]",
       [
-        1,
+        2,
         0,
         0,
         [
           [
-            1,
-            "conformance:one",
-            "VALIDATION"
-          ],
-          [
-            2,
-            "conformance:one",
-            "VALIDATION"
+            0,
+            "conformance:taken",
+            "PERMISSION_DENIED"
           ]
         ]
+      ]
+    ],
+    [
+      "entities.delete conformance:one",
+      "deleted"
+    ],
+    [
+      "secrets.get webhook_secret",
+      ""
+    ],
+    [
+      "config.get region",
+      "eu-north"
+    ],
+    [
+      "state.set cursor {\"nested\":{\"deep\":[{\"x\":null}]}}",
+      "undefined"
+    ],
+    [
+      "config.get region",
+      "eu-north"
+    ],
+    [
+      "entities.delete conformance:taken",
+      "threw PERMISSION_DENIED: delete entity failed: entity \"conformance:taken\" is not owned by this addon and cannot be deleted"
+    ],
+    [
+      "state.delete cursor",
+      "undefined"
+    ],
+    [
+      "state.get a",
+      null
+    ],
+    [
+      "entities.delete conformance:one",
+      "threw NOT_FOUND: delete entity failed: entity not found: conformance:one"
+    ],
+    [
+      "entities.get conformance:two",
+      [
+        "conformance:two",
+        "One again",
+        "service",
+        null,
+        null,
+        null,
+        null,
+        [
+          "a",
+          "b"
+        ],
+        null
       ]
     ],
     [
@@ -57,43 +116,16 @@
         [
           "billing-lib",
           "checkout-web",
-          "conformance:one",
           "conformance:taken",
+          "conformance:two",
           "payments-api"
         ]
       ]
     ],
     [
-      "state.get cursor",
-      {
-        "done": false,
-        "page": 3
-      }
-    ],
-    [
-      "secrets.get webhook_secret",
-      ""
-    ],
-    [
-      "state.set cursor [1,2,3]",
-      "undefined"
-    ],
-    [
-      "state.delete cursor",
-      "undefined"
-    ],
-    [
-      "secrets.get api_token",
-      "token-123"
-    ],
-    [
-      "state.get a",
-      null
-    ],
-    [
-      "entities.get conformance:one",
+      "entities.get conformance:two",
       [
-        "conformance:one",
+        "conformance:two",
         "One again",
         "service",
         null,
@@ -108,57 +140,33 @@
       ]
     ],
     [
-      "state.get a",
-      null
-    ],
-    [
-      "entities.get conformance:one",
+      "entities.upsertMany [{ serviceId: \"conformance:one\", name: \"One\", type: \"Service\" }, { serviceId: \"conformance:taken\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }, { serviceId: \"conformance:two\", name: \"Two\", type: \"library\", owner: \"team-x\", description: \"With a description\", lifecycle: \"production\", tier: \"low\" }]",
       [
-        "conformance:one",
-        "One again",
-        "service",
-        null,
-        null,
-        null,
-        null,
+        1,
+        1,
+        0,
         [
-          "a",
-          "b"
-        ],
-        null
-      ]
-    ],
-    [
-      "entities.upsert { serviceId: \"conformance:two\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }",
-      [
-        "created",
-        [
-          "conformance:two",
-          "One again",
-          "service",
-          null,
-          null,
-          null,
-          null,
           [
-            "a",
-            "b"
-          ],
-          null
+            1,
+            "conformance:taken",
+            "PERMISSION_DENIED"
+          ]
         ]
       ]
     ],
     [
-      "config.get max_results",
-      "50"
-    ],
-    [
-      "entities.delete conformance:one",
-      "deleted"
-    ],
-    [
-      "secrets.get never_declared",
-      ""
+      "entities.get conformance:two",
+      [
+        "conformance:two",
+        "Two",
+        "library",
+        "low",
+        "production",
+        "With a description",
+        "team-x",
+        null,
+        null
+      ]
     ],
     [
       "at the end: state",
@@ -180,19 +188,26 @@
     [
       "at the end: entities",
       [
-        null,
         [
-          "conformance:two",
-          "One again",
+          "conformance:one",
+          "One",
           "service",
           null,
           null,
           null,
           null,
-          [
-            "a",
-            "b"
-          ],
+          null,
+          null
+        ],
+        [
+          "conformance:two",
+          "Two",
+          "library",
+          "low",
+          "production",
+          "With a description",
+          "team-x",
+          null,
           null
         ],
         [
@@ -231,10 +246,11 @@
     [
       "at the end: the list",
       [
-        5,
+        6,
         [
           "billing-lib",
           "checkout-web",
+          "conformance:one",
           "conformance:taken",
           "conformance:two",
           "payments-api"

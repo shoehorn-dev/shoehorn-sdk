@@ -1,124 +1,49 @@
 {
-  "logs": [],
+  "logs": [
+    [
+      "warn",
+      "secret \"never_declared\" isn't declared in the manifest. Add it to addon.config with type \"secret\""
+    ]
+  ],
   "requests": [],
   "result": [
     [
-      "entities.upsert { serviceId: \"conformance:taken\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }",
+      "state.get cursor",
+      {
+        "done": false,
+        "page": 3
+      }
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:taken\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }",
       "threw PERMISSION_DENIED: upsert entity failed: entity \"conformance:taken\" already exists from a different source and cannot be modified by this addon"
     ],
     [
-      "entities.list",
+      "entities.upsertMany [{ serviceId: \"payments-api\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }, { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }, { serviceId: \"conformance:taken\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }]",
       [
-        4,
+        1,
+        0,
+        0,
         [
-          "billing-lib",
-          "checkout-web",
-          "conformance:taken",
-          "payments-api"
-        ]
-      ]
-    ],
-    [
-      "secrets.get api_token",
-      "token-123"
-    ],
-    [
-      "entities.upsert { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }",
-      [
-        "created",
-        [
-          "conformance:one",
-          "Two",
-          "library",
-          null,
-          null,
-          null,
-          "team-x",
-          null,
           [
-            {
-              "name": "Docs",
-              "url": "https://docs.example.com/"
-            }
+            0,
+            "payments-api",
+            "VALIDATION"
+          ],
+          [
+            2,
+            "conformance:taken",
+            "PERMISSION_DENIED"
           ]
         ]
       ]
     ],
     [
-      "entities.upsert { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }",
-      [
-        "updated",
-        [
-          "conformance:one",
-          "One again",
-          "service",
-          null,
-          null,
-          null,
-          null,
-          [
-            "a",
-            "b"
-          ],
-          null
-        ]
-      ]
+      "config.get region",
+      "eu-north"
     ],
     [
-      "state.delete b",
-      "undefined"
-    ],
-    [
-      "entities.get conformance:one",
-      [
-        "conformance:one",
-        "One again",
-        "service",
-        null,
-        null,
-        null,
-        null,
-        [
-          "a",
-          "b"
-        ],
-        null
-      ]
-    ],
-    [
-      "config.get missing",
-      ""
-    ],
-    [
-      "state.get b",
-      null
-    ],
-    [
-      "entities.delete conformance:one",
-      "deleted"
-    ],
-    [
-      "entities.upsert { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }",
-      [
-        "created",
-        [
-          "conformance:one",
-          "One again",
-          "service",
-          null,
-          null,
-          null,
-          null,
-          [
-            "a",
-            "b"
-          ],
-          null
-        ]
-      ]
-    ],
-    [
-      "entities.upsert { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }",
+      "entities.upsert { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }",
       [
         "unchanged",
         [
@@ -138,67 +63,193 @@
       ]
     ],
     [
-      "entities.upsert { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }",
+      "entities.upsertMany [{ serviceId: \"conformance:one\", name: \"One\", type: \"Service\" }, { serviceId: \"conformance:two\", name: \"One\", type: \"Service\" }, { serviceId: \"payments-api\", name: \"\", type: \"service\" }]",
       [
-        "updated",
+        1,
+        1,
+        0,
         [
-          "conformance:one",
-          "Two",
-          "library",
-          null,
-          null,
-          null,
-          "team-x",
-          null,
           [
-            {
-              "name": "Docs",
-              "url": "https://docs.example.com/"
-            }
+            2,
+            "payments-api",
+            "VALIDATION"
           ]
         ]
       ]
     ],
     [
-      "entities.delete conformance:one",
-      "deleted"
-    ],
-    [
-      "entities.get payments-api",
+      "entities.upsert { serviceId: \"conformance:two\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }",
       [
-        "payments-api",
-        "Payments API",
-        "service",
-        "critical",
-        "production",
-        "Takes card payments",
-        "team-payments",
+        "updated",
         [
-          "payments",
-          "pci"
-        ],
-        [
-          {
-            "icon": "book",
-            "name": "Runbook",
-            "url": "https://wiki.example.com/payments"
-          }
+          "conformance:two",
+          "One again",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          [
+            "a",
+            "b"
+          ],
+          null
         ]
       ]
     ],
     [
-      "entities.delete conformance:taken",
-      "threw PERMISSION_DENIED: delete entity failed: entity \"conformance:taken\" is not owned by this addon and cannot be deleted"
+      "entities.delete conformance:two",
+      "deleted"
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"Service\" }",
+      [
+        "unchanged",
+        [
+          "conformance:one",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"Service\" }",
+      [
+        "unchanged",
+        [
+          "conformance:one",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    ],
+    [
+      "state.get cursor",
+      {
+        "done": false,
+        "page": 3
+      }
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"payments-api\", name: \"Comma\", type: \"service\", tags: [\"a,b\"] }, { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }, { serviceId: \"conformance:two\", name: \"One\", type: \"Service\" }]",
+      [
+        1,
+        0,
+        1,
+        [
+          [
+            0,
+            "payments-api",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "state.get b",
+      null
+    ],
+    [
+      "state.set b \"text\"",
+      "undefined"
+    ],
+    [
+      "entities.get conformance:one",
+      [
+        "conformance:one",
+        "One",
+        "service",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:two\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }",
+      [
+        "updated",
+        [
+          "conformance:two",
+          "One again",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          [
+            "a",
+            "b"
+          ],
+          null
+        ]
+      ]
+    ],
+    [
+      "state.set cursor 1",
+      "undefined"
+    ],
+    [
+      "secrets.get never_declared",
+      ""
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }, { serviceId: \"payments-api\", name: \"A team\", type: \"team\" }, { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\"a\", \"b\"] }]",
+      [
+        0,
+        1,
+        0,
+        [
+          [
+            1,
+            "payments-api",
+            "VALIDATION"
+          ],
+          [
+            2,
+            "conformance:one",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:two\", name: \"One\", type: \"Service\" }",
+      [
+        "updated",
+        [
+          "conformance:two",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
     ],
     [
       "at the end: state",
       [
         [
           "cursor",
-          {
-            "done": false,
-            "page": 3
-          }
+          1
         ],
         [
           "a",
@@ -206,15 +257,38 @@
         ],
         [
           "b",
-          null
+          "text"
         ]
       ]
     ],
     [
       "at the end: entities",
       [
-        null,
-        null,
+        [
+          "conformance:one",
+          "One again",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          [
+            "a",
+            "b"
+          ],
+          null
+        ],
+        [
+          "conformance:two",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
         [
           "payments-api",
           "Payments API",
@@ -251,11 +325,13 @@
     [
       "at the end: the list",
       [
-        4,
+        6,
         [
           "billing-lib",
           "checkout-web",
+          "conformance:one",
           "conformance:taken",
+          "conformance:two",
           "payments-api"
         ]
       ]

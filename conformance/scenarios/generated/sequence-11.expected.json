@@ -1,118 +1,47 @@
 {
-  "logs": [
-    [
-      "warn",
-      "secret \"never_declared\" isn't declared in the manifest. Add it to addon.config with type \"secret\""
-    ]
-  ],
+  "logs": [],
   "requests": [],
   "result": [
-    [
-      "entities.upsertMany [{ serviceId: \"conformance:taken\", name: \"Comma\", type: \"service\", tags: [\"a,b\"] }, { serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }, { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }]",
-      [
-        1,
-        0,
-        0,
-        [
-          [
-            0,
-            "conformance:taken",
-            "VALIDATION"
-          ],
-          [
-            2,
-            "conformance:one",
-            "VALIDATION"
-          ]
-        ]
-      ]
-    ],
-    [
-      "entities.list",
-      [
-        5,
-        [
-          "billing-lib",
-          "checkout-web",
-          "conformance:one",
-          "conformance:taken",
-          "payments-api"
-        ]
-      ]
-    ],
-    [
-      "secrets.get never_declared",
-      ""
-    ],
-    [
-      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"Service\" }",
-      [
-        "updated",
-        [
-          "conformance:one",
-          "One",
-          "service",
-          null,
-          null,
-          null,
-          null,
-          null,
-          null
-        ]
-      ]
-    ],
-    [
-      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }",
-      [
-        "unchanged",
-        [
-          "conformance:one",
-          "One",
-          "service",
-          null,
-          null,
-          null,
-          null,
-          null,
-          null
-        ]
-      ]
-    ],
-    [
-      "state.set a {\"nested\":{\"deep\":[{\"x\":null}]}}",
-      "undefined"
-    ],
-    [
-      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }",
-      [
-        "unchanged",
-        [
-          "conformance:one",
-          "One",
-          "service",
-          null,
-          null,
-          null,
-          null,
-          null,
-          null
-        ]
-      ]
-    ],
-    [
-      "state.set b null",
-      "undefined"
-    ],
     [
       "state.get b",
       null
     ],
     [
-      "entities.upsert { serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }",
+      "secrets.get webhook_secret",
+      ""
+    ],
+    [
+      "config.get max_results",
+      "50"
+    ],
+    [
+      "entities.get conformance:taken",
       [
-        "updated",
+        "conformance:taken",
+        "Taken",
+        "service",
+        null,
+        null,
+        "Another source wrote it first",
+        null,
+        null,
+        null
+      ]
+    ],
+    [
+      "state.delete cursor",
+      "undefined"
+    ],
+    [
+      "entities.get conformance:two",
+      null
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:two\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }",
+      [
+        "created",
         [
-          "conformance:one",
+          "conformance:two",
           "Two",
           "library",
           null,
@@ -130,72 +59,130 @@
       ]
     ],
     [
-      "state.get b",
-      null
-    ],
-    [
-      "entities.upsert { serviceId: \"conformance:one\", name: \"One\", type: \"service\" }",
+      "entities.get conformance:two",
       [
-        "updated",
+        "conformance:two",
+        "Two",
+        "library",
+        null,
+        null,
+        null,
+        "team-x",
+        null,
         [
-          "conformance:one",
-          "One",
-          "service",
-          null,
-          null,
-          null,
-          null,
-          null,
-          null
+          {
+            "name": "Docs",
+            "url": "https://docs.example.com/"
+          }
         ]
       ]
+    ],
+    [
+      "secrets.get webhook_secret",
+      ""
+    ],
+    [
+      "state.set a null",
+      "undefined"
+    ],
+    [
+      "config.get region",
+      "eu-north"
+    ],
+    [
+      "entities.upsert { serviceId: \"conformance:two\", name: \"\", type: \"service\" }",
+      "threw VALIDATION: entity name is required"
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"conformance:one\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }, { serviceId: \"conformance:two\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }, { serviceId: \"conformance:taken\", name: \"Two\", type: \"library\", owner: \"team-x\", description: \"With a description\", lifecycle: \"production\", tier: \"low\" }]",
+      [
+        1,
+        1,
+        0,
+        [
+          [
+            2,
+            "conformance:taken",
+            "PERMISSION_DENIED"
+          ]
+        ]
+      ]
+    ],
+    [
+      "entities.delete conformance:taken",
+      "threw PERMISSION_DENIED: delete entity failed: entity \"conformance:taken\" is not owned by this addon and cannot be deleted"
     ],
     [
       "entities.get conformance:one",
       [
         "conformance:one",
-        "One",
+        "One again",
         "service",
         null,
         null,
         null,
         null,
-        null,
+        [
+          "a",
+          "b"
+        ],
         null
       ]
     ],
     [
-      "entities.delete conformance:one",
-      "deleted"
+      "state.set cursor {\"nested\":{\"deep\":[{\"x\":null}]}}",
+      "undefined"
     ],
     [
       "entities.list",
       [
-        4,
+        6,
         [
           "billing-lib",
           "checkout-web",
+          "conformance:one",
           "conformance:taken",
+          "conformance:two",
           "payments-api"
         ]
       ]
     ],
     [
-      "state.delete b",
+      "state.delete a",
       "undefined"
+    ],
+    [
+      "state.get cursor",
+      {
+        "nested": {
+          "deep": [
+            {
+              "x": null
+            }
+          ]
+        }
+      }
+    ],
+    [
+      "entities.upsertMany [{ serviceId: \"conformance:one\", name: \"Two\", type: \"library\", owner: \"team-x\", links: [{ name: \"Docs\", url: \"https://docs.example.com/\" }] }, { serviceId: \"conformance:two\", name: \"One\", type: \"service\" }, { serviceId: \"payments-api\", name: \"One again\", type: \"service\", tags: [\" a \", \"b\"] }]",
+      [
+        0,
+        2,
+        0,
+        [
+          [
+            2,
+            "payments-api",
+            "VALIDATION"
+          ]
+        ]
+      ]
     ],
     [
       "at the end: state",
       [
         [
           "cursor",
-          {
-            "done": false,
-            "page": 3
-          }
-        ],
-        [
-          "a",
           {
             "nested": {
               "deep": [
@@ -207,6 +194,10 @@
           }
         ],
         [
+          "a",
+          null
+        ],
+        [
           "b",
           null
         ]
@@ -215,8 +206,33 @@
     [
       "at the end: entities",
       [
-        null,
-        null,
+        [
+          "conformance:one",
+          "Two",
+          "library",
+          null,
+          null,
+          null,
+          "team-x",
+          null,
+          [
+            {
+              "name": "Docs",
+              "url": "https://docs.example.com/"
+            }
+          ]
+        ],
+        [
+          "conformance:two",
+          "One",
+          "service",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
         [
           "payments-api",
           "Payments API",
@@ -253,11 +269,13 @@
     [
       "at the end: the list",
       [
-        4,
+        6,
         [
           "billing-lib",
           "checkout-web",
+          "conformance:one",
           "conformance:taken",
+          "conformance:two",
           "payments-api"
         ]
       ]

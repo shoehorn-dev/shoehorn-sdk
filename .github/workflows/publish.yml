@@ -136,6 +136,8 @@ jobs:
   publish:
     needs: build
     if: needs.build.outputs.published != 'true'
+    # GitHub-hosted on purpose: npm trusted publishing (OIDC) and --provenance
+    # don't accept self-hosted runners.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: npm-publish

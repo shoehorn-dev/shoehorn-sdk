@@ -24,6 +24,7 @@ interface Setup {
   config?: { [key: string]: Json };
   secrets?: Record<string, string>;
   catalog?: Array<{ [key: string]: Json }>;
+  teams?: string[];
   state?: Record<string, Json>;
   http?: Array<{
     method: string;
@@ -89,10 +90,10 @@ function failure(e: unknown): string {
 // One run of a scenario against the mock, as the document an expected file holds. The code runs
 // the way an addon's tests do: in this process, with the mock as ctx and the SDK's sandbox globals.
 async function run(scenario: Scenario): Promise<Json> {
-  const { manifest, config, secrets, catalog, state, http, shoehornVersion } = scenario.setup;
+  const { manifest, config, secrets, catalog, teams, state, http, shoehornVersion } = scenario.setup;
   // A setup's catalog holds what exists and isn't the addon's, whatever its id starts with.
   const entities = (catalog ?? []).map(entity => ({ ...entity, own: false }));
-  const mock = createMockCtx({ manifest, config, secrets, entities, state, shoehornVersion } as never);
+  const mock = createMockCtx({ manifest, config, secrets, entities, teams, state, shoehornVersion } as never);
   for (const answer of http ?? []) {
     const matches = (method: string, url: string): boolean => method === answer.method && url === answer.url;
     if (answer.fails !== undefined) mock.mockHttpFailure(matches, answer.fails);

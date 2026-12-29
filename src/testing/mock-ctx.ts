@@ -37,9 +37,9 @@ import type { AddonError } from '../backend/errors.js';
 import { LIMITS } from '../backend/limits.js';
 import { readEntityArg, readFilterArg, readTextArg, viaJson } from './arg-types.js';
 import { hostError } from './host-error.js';
-import { checkHeaders, readHttpRequest } from './http-options.js';
+import { checkHeaders, fillSecretHeaders, readHttpRequest } from './http-options.js';
 import { readManifest } from './manifest-rules.js';
-import { checkRedirect, checkRequest, staysWithHost } from './network.js';
+import { checkRedirect, checkRequest, goesTo, hostNames, staysWithHost, type NetworkGrant } from './network.js';
 import { needsNewerShoehorn, SHOEHORN_VERSION, validMinimum } from './shoehorn-version.js';
 
 // ---------------------------------------------------------------------------
@@ -299,6 +299,11 @@ export interface MockCtxOptions {
   secrets?: Record<string, string>;
   /** The catalog the addon finds: its own entities from earlier runs, and everyone else's. */
   entities?: MockEntity[];
+  /**
+   * Slugs of the teams that exist. With the `entities:own` scope, an entity the addon writes is
+   * owned by the team its `owner` names; any other owner is a label. Defaults to no teams.
+   */
+  teams?: string[];
   /** What `ctx.state` holds from earlier runs. Defaults to `{}`. */
   state?: Record<string, unknown>;
   /**
@@ -512,6 +517,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
   const allowed = (...scopes: string[]): boolean => scopes.some(scope => rules.scopes.has(scope));
   const readsEntities = allowed('entities:read', 'entities:admin');
   const writesEntities = allowed('entities:write', 'entities:admin');
+  const teams = new Set(allowed('entities:own') ? (options.teams ?? []) : []);
   const readsSecrets = allowed('secrets:read', 'secrets:admin');
 
   // -- Stores --
@@ -597,7 +603,13 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
   }
 
   // Sends a request and follows its redirects, each to the answer registered for where it leads.
-  function send<T>(first: SentHttpRequest, method: string, options?: HttpRequestOptions): HttpResponse<T> {
+  // `tied` has the hosts of each header that holds a secret: a redirect elsewhere goes without it.
+  function send<T>(
+    first: SentHttpRequest,
+    tied: Map<string, NetworkGrant[]>,
+    method: string,
+    options?: HttpRequestOptions,
+  ): HttpResponse<T> {
     let hop = first;
     // Both hold for the rest of the chain once they are set, as in the client Shoehorn uses.
     let leftTheHost = false;
@@ -642,6 +654,9 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
       leftTheHost ||= !staysWithHost(first.url, next.url);
       for (const name of [...(leftTheHost ? STAY_WITH_HOST : []), ...(droppedBody ? BODY_HEADERS : [])]) {
         delete next.headers[name];
+      }
+      for (const [name, hosts] of tied) {
+        if (!goesTo(hosts, next.url)) delete next.headers[name];
       }
       hop = next;
     }
@@ -743,7 +758,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
      * Mock implementation of {@link AddonContext['http']['request']}.
      *
      * In Shoehorn's order: the types of the arguments, the method, the manifest's
-     * `permissions.network`, the size of the body, the headers. A call that fails one of them
+     * `permissions.network`, the size of the body, the headers, the secret headers. A call that fails one of them
      * throws and sends nothing. What goes out is appended to {@link httpRequests} before any
      * matcher is evaluated, so a request is captured even when an error matcher throws.
      *
@@ -756,7 +771,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
         if (!HTTP_METHODS.has(sentMethod)) throw hostError('VALIDATION', `unsupported HTTP method: ${sentMethod}`);
         checkRequest(rules.grants, sentMethod, url);
         for (const name of read.unknown) {
-          warnUnknownOption(name, `ctx.http.request ignored the option ${JSON.stringify(name)}. It takes body, headers and timeout`);
+          warnUnknownOption(name, `ctx.http.request ignored the option ${JSON.stringify(name)}. It takes body, headers, secretHeaders and timeout`);
         }
         const size = byteLength(read.body);
         if (size > LIMITS.httpRequestBytes) {
@@ -765,8 +780,13 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
         checkHeaders(read.headers);
 
         const headers: Record<string, string> = {};
-        for (const [name, value] of Object.entries(read.headers)) headers[name.toLowerCase()] = value;
-        return send<T>({ method: sentMethod, url, headers, body: read.body }, method, opts);
+        const filled = fillSecretHeaders(read, url, rules.secretHosts, secrets);
+        for (const [name, value] of Object.entries({ ...read.headers, ...filled })) headers[name.toLowerCase()] = value;
+        const tied = new Map<string, NetworkGrant[]>();
+        for (const [name, { secret }] of Object.entries(read.secretHeaders)) {
+          tied.set(name.toLowerCase(), rules.secretHosts.get(secret) ?? []);
+        }
+        return send<T>({ method: sentMethod, url, headers, body: read.body }, tied, method, opts);
       },
     },
 
@@ -784,11 +804,11 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
         entityOps.push({ op: 'list', args: filter });
         needs(readsEntities, 'entities:read');
         const by = readFilterArg('ctx.entities.list', filter);
-        // An owner is one from an entity's own file. An owner this addon wrote isn't found by it.
+        // An owner this addon wrote counts when it is a team and the addon has entities:own.
         const found = [...entities.values()]
           .filter(e => !by.type || e.fields.type === by.type)
           .filter(e => !by.lifecycle || e.fields.lifecycle === by.lifecycle)
-          .filter(e => !by.owner || (!e.own && e.fields.owner === by.owner))
+          .filter(e => !by.owner || (e.fields.owner === by.owner && (!e.own || teams.has(by.owner))))
           // By name, and by id where names are the same: the order paging relies on.
           .sort((a, b) => {
             if (a.fields.name !== b.fields.name) return a.fields.name < b.fields.name ? -1 : 1;
@@ -893,6 +913,18 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
         needs(readsSecrets, 'secrets:read');
         const name = readTextArg('ctx.secrets.get', 'key', key);
         checkSecretKey(name);
+        const hosts = rules.secretHosts.get(name);
+        if (hosts !== undefined) {
+          throw hostError(
+            'PERMISSION_DENIED',
+            `secret ${JSON.stringify(name)} can't be read: Shoehorn sends it to ${hostNames(hosts)} itself. ` +
+              'Name it in the secretHeaders option of ctx.http.request',
+          );
+        }
+        const sender = rules.secretWebhooks.get(name);
+        if (sender !== undefined) {
+          throw hostError('PERMISSION_DENIED', `secret ${JSON.stringify(name)} can't be read: Shoehorn checks ${sender} webhooks with it itself`);
+        }
         if (!rules.secretKeys.has(name)) {
           warnUndeclaredSecret(name, `secret ${JSON.stringify(name)} isn't declared in the manifest. Add it to addon.config with type "secret"`);
         }

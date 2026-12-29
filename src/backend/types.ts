@@ -83,8 +83,9 @@ export interface AddonEntity {
   /** Free-text description of the entity. */
   description?: string;
   /**
-   * Owning team or individual identifier. On an entity an addon writes this is a label:
-   * Shoehorn stores it and doesn't list the entity under that owner.
+   * Owning team or individual identifier. On an entity an addon writes, a team's slug makes that
+   * team the owner when the manifest asks for `entities:own`. Any other owner is a label:
+   * Shoehorn stores it and doesn't list the entity under it.
    */
   owner?: string;
   /** Arbitrary tags for discovery and filtering. */
@@ -153,8 +154,8 @@ export interface EntityListFilter {
   /** Filter by lifecycle stage (exact match). */
   lifecycle?: string;
   /**
-   * Filter by owner identifier (exact match). Finds entities whose owner comes from somewhere
-   * else, such as an entity file. An owner an addon wrote doesn't match.
+   * Filter by owner identifier (exact match). An owner an addon wrote matches only when it owns
+   * the entity: see `owner` on {@link AddonEntity}.
    */
   owner?: string;
   /** Maximum number of entities to return. */
@@ -202,11 +203,43 @@ export interface HttpRequestOptions {
    */
   headers?: Record<string, string | number | boolean | undefined>;
   /**
+   * Headers that hold a secret, by header name. Shoehorn fills in the value, and your code never
+   * sees it. The secret's field in the manifest has to name the request's host in `hosts`, and
+   * the header's name has to say it holds a credential, as `Authorization` and `X-Api-Key` do. A
+   * redirect to a host that isn't there goes without the header. From Shoehorn 0.8.0; an older one
+   * ignores the option.
+   *
+   * @example
+   * ```ts
+   * ctx.http.request("GET", "https://api.example.com/items", {
+   *   secretHeaders: { Authorization: { secret: "api_token", prefix: "Bearer " } },
+   * });
+   * ```
+   */
+  secretHeaders?: Record<string, SecretHeader | undefined>;
+  /**
    * Request timeout in seconds, fractions included. The default and the most is 30, and 0 or less
    * means the default. The run's own time limit can end the request sooner.
    */
   timeout?: number;
 }
+
+/** A header whose value is a secret, for {@link HttpRequestOptions.secretHeaders}. */
+export type SecretHeader =
+  | {
+      /** The secret's key in the manifest's `addon.config`. */
+      secret: string;
+      /** Text before the value, such as `"Bearer "`. */
+      prefix?: string;
+      username?: undefined;
+    }
+  | {
+      /** The secret's key in the manifest's `addon.config`. */
+      secret: string;
+      /** Sends basic authentication with this user name and the secret as the password. */
+      username: string;
+      prefix?: undefined;
+    };
 
 /**
  * Response returned by {@link AddonHttp.request}.
@@ -468,7 +501,10 @@ export interface AddonSecrets {
    *
    * @param key - The secret key as declared in the manifest.
    * @returns The secret value, or an empty string (`""`) if it isn't set.
-   * @throws Without the `secrets:read` scope, and for a key that is empty, is longer than 128
+   * A secret whose field names `hosts` can't be read: name it in
+   * {@link HttpRequestOptions.secretHeaders}, and Shoehorn sends it.
+   *
+   * @throws Without the `secrets:read` scope, for a secret with `hosts`, and for a key that is empty, is longer than 128
    *         bytes or holds a slash, `..` or a control character.
    *
    * @example
@@ -703,11 +739,20 @@ export interface RouteResponse {
 // ---------------------------------------------------------------------------
 
 /**
+ * A service whose webhooks Shoehorn can check: the values of `addon.config.<key>.webhook`.
+ * `standard` is for services that follow Standard Webhooks.
+ */
+export type WebhookSender = 'github' | 'gitlab' | 'standard' | 'stripe';
+
+/**
  * A webhook delivery, passed to the addon's `handleWebhook`.
  *
  * A sender delivers with `POST /api/v1/webhooks/addons/{slug}` and a Shoehorn key that may call
- * the addon's routes. Shoehorn doesn't check a sender's signature, and a signature header such as
- * `X-Hub-Signature` doesn't reach the addon: only the headers below do.
+ * the addon's routes. A service that signs its webhooks delivers to `/signed` below that instead,
+ * without a key: name it as `webhook` on a secret in `addon.config`, and Shoehorn checks the
+ * signature before the handler runs. Signature headers never reach the addon.
+ *
+ * A sender can deliver the same webhook twice, so the handler has to stand that.
  *
  * Limits: a delivery's body can be 1 MB. A larger one answers `413` and the handler doesn't run.
  * The handler has the time a route has.
@@ -723,8 +768,19 @@ export interface RouteResponse {
  * ```
  */
 export interface WebhookRequest {
-  /** The delivery's `X-Webhook-Event` header, and `""` when the sender set none. */
+  /**
+   * What happened, in the sender's words: `X-GitHub-Event` for GitHub, `X-Gitlab-Event` for GitLab.
+   * `""` for Stripe and Standard Webhooks, which name it in the body. For a delivery with a Shoehorn
+   * key it is the `X-Webhook-Event` header, and `""` without one.
+   */
   event: string;
+  /**
+   * Who signed the delivery. Set only when Shoehorn checked the signature, and missing for one that
+   * came with a Shoehorn key.
+   */
+  sender?: WebhookSender;
+  /** The sender's id for a signed delivery. Missing when it gave none. It isn't always signed. */
+  id?: string;
   /**
    * Request headers, keys lower-cased. Only `accept`, `accept-language`, `content-type`,
    * `user-agent`, `x-request-id`, `x-addon-*` and `x-webhook-event` reach the addon.

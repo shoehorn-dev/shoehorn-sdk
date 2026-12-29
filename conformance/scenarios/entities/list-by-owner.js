@@ -1,4 +1,4 @@
-// The owner filter finds entities by the owners in their entity file. An owner an addon wrote isn't one of those.
+// The owner filter finds entities by the owners in their entity file. Without entities:own, an owner an addon wrote isn't one of those.
 function scenario() {
   ctx.entities.upsert({ serviceId: "conformance:mine", name: "Mine", type: "service", lifecycle: "production", owner: "team-web" });
   function ids(filter) {

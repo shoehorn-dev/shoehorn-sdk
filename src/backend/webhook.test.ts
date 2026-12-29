@@ -50,6 +50,18 @@ describe('the webhook types', () => {
     ).toEqual([]);
   });
 
+  it('name the sender of a signed delivery, and leave it out for one with a key', () => {
+    const handler = (sender: string): string => `${types}
+        export function handleWebhook(req: WebhookRequest): void {
+          const id: string | undefined = req.id;
+          if (req.sender === '${sender}') ctx.push(id);
+        }
+        const ctx: Array<string | undefined> = [];`;
+    expect(typeErrors(handler('stripe'))).toEqual([]);
+    expect(typeErrors(handler('nobody'))).not.toEqual([]);
+    expect(typeErrors(`${types} export const f = (req: WebhookRequest): string => req.sender;`)).not.toEqual([]);
+  });
+
   it('let an async handler answer later', () => {
     expect(
       typeErrors(`${types}

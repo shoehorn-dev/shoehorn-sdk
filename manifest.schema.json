@@ -217,6 +217,7 @@
                 "type": "string",
                 "enum": [
                   "entities:admin",
+                  "entities:own",
                   "entities:read",
                   "entities:write",
                   "secrets:admin",
@@ -420,6 +421,25 @@
               "placeholder": {
                 "type": "string",
                 "description": "An example shown in the empty field."
+              },
+              "hosts": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "For a secret: the hosts it is for, such as api.example.com or *.example.com. Shoehorn puts it in requests to them itself (secretHeaders in ctx.http.request), and the addon's code can't read it. Without hosts, the code reads it with ctx.secrets.get().",
+                "minItems": 1
+              },
+              "webhook": {
+                "type": "string",
+                "description": "For a secret: who signs webhooks with it. Senders deliver to /api/v1/webhooks/addons/{slug}/signed, and Shoehorn checks the signature before handleWebhook runs. The addon's code can't read the secret. standard is for services that follow Standard Webhooks.",
+                "enum": [
+                  "github",
+                  "gitlab",
+                  "standard",
+                  "stripe"
+                ]
               }
             },
             "additionalProperties": false

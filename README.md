@@ -128,7 +128,7 @@ Key fields:
 - **`$schema`** - Where your editor finds the manifest's schema, which ships with the SDK. With it the editor completes field names and marks a wrong one as you type. Shoehorn doesn't store it
 - **`metadata.minShoehornVersion`** - The oldest Shoehorn the addon runs on. An older one refuses to publish, install or load it. See [Compatibility](#compatibility)
 - **`permissions.network`** - URL patterns the addon can call, each with optional `methods` (all five when left out). Every redirect has to match too. Patterns use `https://`, name a host rather than an IP address, and can put `*` only first in the host (`*.example.com`, not `*.com`) or last in the path (`/api/*`). See [Network Permissions](https://docs.shoehorn.dev/catalog/addon-manifests#network-permissions).
-- **`permissions.shoehorn`** - Platform API scopes (`entities:read`, `entities:write`, `secrets:read`). Shoehorn 0.8.0 refuses a publish that asks for a scope it doesn't have
+- **`permissions.shoehorn`** - Platform API scopes (`entities:read`, `entities:write`, `entities:own`, `secrets:read`). Shoehorn 0.8.0 refuses a publish that asks for a scope it doesn't have
 - **`sync.schedule`** - Five-field cron expression in UTC, such as `0 6 * * 1-5`, with at least 5 minutes between two runs. See [sync](https://docs.shoehorn.dev/catalog/addon-manifests#sync)
 - **`sync.function`** - Exported function name the runtime calls. Shoehorn 0.8.0 refuses a publish whose code doesn't export it
 - **`config`** - Admin-configurable settings (shown in the addon settings UI)
@@ -531,7 +531,7 @@ shoehorn addon publish
 shoehorn addon publish --dir ./addons/my-addon
 ```
 
-The CLI uploads `manifest.json` and `dist/addon.js` to the platform. From Shoehorn 0.8.0 they go up in one request. A first publish installs the addon, and a later one loads the new version into your installation straight away: there is no restart step. That holds with one API replica, which is what addons need: see [Run one API replica with addons](https://docs.shoehorn.dev/features/marketplace#run-one-api-replica-with-addons). A `dist/frontend.js` stays behind, because the SDK preview doesn't load addon UI. Older Shoehorn versions still get it.
+The CLI uploads `manifest.json` and `dist/addon.js` to the platform. From Shoehorn 0.8.0 they go up in one request. A first publish installs the addon, and a later one loads the new version into your installation straight away: there is no restart step. Other API replicas follow within seconds: see [Addons on several API replicas](https://docs.shoehorn.dev/features/marketplace#addons-on-several-api-replicas). A `dist/frontend.js` stays behind, because the SDK preview doesn't load addon UI. Older Shoehorn versions still get it.
 
 When a new version asks for permissions the published one doesn't have, in `permissions.shoehorn` or `permissions.network`, the CLI lists them and asks before it publishes. In CI there's nobody to ask, so name them up front: `shoehorn addon publish --accept-permissions 'entities:write,https://api.example.com/*'`.
 
@@ -678,6 +678,8 @@ All commands use the `shoehorn` CLI. Install it from the [CLI releases](https://
 | `shoehorn addon uninstall <slug>` | Uninstall an addon. Asks first; `--yes` skips the question |
 | `shoehorn addon enable <slug>` | Enable a disabled addon |
 | `shoehorn addon disable <slug>` | Disable an addon without uninstalling |
+| `shoehorn addon retire <slug>` | Take an addon out of the marketplace. It keeps running where it is installed. Needs Shoehorn 0.8.0 |
+| `shoehorn addon restore <slug>` | Bring a retired addon back |
 | `shoehorn addon status <slug>` | Show addon runtime status |
 | `shoehorn addon logs <slug>` | The newest lines the addon logged. `--limit N` for fewer than the 100 a pod keeps; needs Shoehorn 0.8.0 to take effect |
 | `shoehorn addon reload` | Load every enabled addon again, after you fixed why one shows `not_loaded` |
@@ -717,7 +719,7 @@ Shoehorn addons use a **declare-then-configure** model. Secrets and config value
 | Data | Where it's declared | Where the value lives | How addon reads it |
 |------|--------------------|-----------------------|-------------------|
 | API base URL | `manifest.json` `config` with `type: "text"` | Platform DB (plaintext) | `ctx.config.get('api_base_url')` |
-| API token | `manifest.json` `config` with `type: "secret"` | Platform DB (**AES-256-GCM encrypted**) | `ctx.secrets.get('api_token')` |
+| API token | `manifest.json` `config` with `type: "secret"` | Platform DB (**AES-256-GCM encrypted**) | It doesn't: [`secretHeaders`](#keep-a-secret-out-of-your-code) sends it. Without `hosts`, `ctx.secrets.get('api_token')` |
 | Project key | `manifest.json` `config` with `type: "text"` | Platform DB (plaintext) | `ctx.config.get('project_key')` |
 
 ### Manifest config declaration (this is safe to commit)
@@ -744,6 +746,34 @@ The manifest only contains the **schema** - field names, labels, and whether the
 }
 ```
 
+### Keep a secret out of your code
+
+*Needs Shoehorn 0.8.0.* Name the hosts a secret is for, and Shoehorn sends it only there:
+
+```json
+"api_token": { "label": "API token", "type": "secret", "required": true, "hosts": ["api.example.com"] }
+```
+
+Your code says which header it goes in, and never sees the value:
+
+```typescript
+ctx.http.request('GET', 'https://api.example.com/items', {
+  secretHeaders: { Authorization: { secret: 'api_token', prefix: 'Bearer ' } },
+});
+```
+
+Use `{ secret }` for the bare value, `{ secret, prefix }` for text before it, and `{ secret, username }` for basic authentication. `permissions.network` has to allow the host too.
+
+- `ctx.secrets.get()` throws `PERMISSION_DENIED` for such a secret, and a request to another host does too. You don't need `secrets:read` to send it.
+- The request throws `NOT_FOUND` when nobody has set the secret yet. Catch it to say which one is missing.
+- The header's name has to say it holds a credential, such as `Authorization`, `X-Api-Key` or `PRIVATE-TOKEN`.
+- A redirect to a host outside `hosts` goes without the header.
+- Publishing asks to accept `secret:api_token api.example.com`, and asks again when a version adds a host. One that removes `hosts` or the field asks for `secret:api_token without hosts`.
+
+A secret that checks a service's webhooks has `webhook` in place of `hosts`: see [Webhooks](#webhooks).
+
+Use `ctx.secrets.get()` only when the value has to go somewhere other than a header, such as a request body or a signature you compute.
+
 ### Security guarantees
 
 | Layer | Protection |
@@ -751,6 +781,8 @@ The manifest only contains the **schema** - field names, labels, and whether the
 | **Storage** | Secrets encrypted with AES-256-GCM in `addon_secrets` table |
 | **Tenant isolation** | RLS policies + `app.current_tenant_id` session variable |
 | **Declared keys** | From Shoehorn 0.8.0, a publish that adds a secret field asks for `secret:<key>`. Reading a key the manifest doesn't declare still answers, with a warning in the addon's log |
+| **Hosts** | A secret with `hosts` goes only to those hosts, and your code can't read it. From Shoehorn 0.8.0 |
+| **Webhooks** | Shoehorn checks a signed webhook with a secret that has `webhook`, before your code runs. Your code can't read that secret. From Shoehorn 0.8.0 |
 | **Cross-addon isolation** | Each addon only receives its own config/secrets (enforced by runtime) |
 | **Audit** | Secret access logged with addon_id + tenant_id + key (never the value), once for each key in a run |
 | **Read-only** | Addons can only *read* secrets, never set or delete them |
@@ -768,7 +800,8 @@ const token = process.env.JIRA_TOKEN;             // WRONG - doesn't exist in sa
 { "config": { "token": { "placeholder": "sk-abc123" } }} // WRONG - the manifest is public
 
 // DO use the runtime APIs
-const token = ctx.secrets.get('api_token');        // CORRECT
+secretHeaders: { Authorization: { secret: 'api_token', prefix: 'Bearer ' } } // BEST - give the secret its hosts
+const token = ctx.secrets.get('api_token');        // CORRECT - for a secret without hosts
 const baseUrl = ctx.config.get('jira_base_url');   // CORRECT
 ```
 
@@ -838,9 +871,9 @@ Callers reach it over REST, under /api/v1/addons/{slug}/*.
 |-----|------------|-------------|
 | `ctx.log` | *(always available)* | Structured logging (`info`, `warn`, `error`, `debug`). The newest 100 lines show under **Recent Logs** on the addon's admin page, with level and message, and in `shoehorn addon logs`, which shows a line's fields too. From Shoehorn 0.8.0 a run may write 1,000 lines and 1 MiB, and an addon 50 lines a second with bursts of 500; a message is cut at 4,096 bytes, and a line keeps up to 20 fields of up to 1,024 bytes each. Your lines also reach Shoehorn's own log, fields included: at Info, or at Debug for `ctx.log.debug`, with your level in `addon_level`. Logging never throws: fields that can't be written as JSON, such as an object that holds itself, are left out and the line is still logged. |
 | `ctx.config` | *(always available)* | Read-only access to text config values set by admins. `ctx.config.get('key')` |
-| `ctx.secrets` | `secrets:read` | Read-only access to encrypted secrets (AES-256-GCM). `ctx.secrets.get('key')`, `ctx.secrets.list()`. A secret that isn't set reads as `""`. [Rate-limited](#large-syncs) from Shoehorn 0.8.0. |
+| `ctx.secrets` | `secrets:read` | Read-only access to encrypted secrets (AES-256-GCM). `ctx.secrets.get('key')`, `ctx.secrets.list()`. A secret that isn't set reads as `""`, and one with `hosts` [can't be read](#keep-a-secret-out-of-your-code). [Rate-limited](#large-syncs) from Shoehorn 0.8.0. |
 | `ctx.http` | `network` permission | Synchronous HTTP client. Requests and the redirects they follow are limited to the URLs and methods in `permissions.network`. [Rate-limited](#limits). |
-| `ctx.entities` | `entities:read`, `entities:write` | Catalog entity CRUD. `list(filter)`, `get(id)`, `upsert(entity)`, `upsertMany(entities)`, `delete(id)`. `upsertMany` needs Shoehorn 0.8.0. |
+| `ctx.entities` | `entities:read`, `entities:write`, `entities:own` | Catalog entity CRUD. `entities:own` makes the `owner` you write count: see [Owners](#owners). `list(filter)`, `get(id)`, `upsert(entity)`, `upsertMany(entities)`, `delete(id)`. `upsertMany` needs Shoehorn 0.8.0. |
 | `ctx.state` | *(always available)* | What the addon remembers between runs: `get(key)`, `set(key, value)`, `update(key, change)`, `delete(key)`. Up to 100 keys of up to 64 KB of JSON each, deleted when the addon is uninstalled. Not encrypted, so keep credentials in secrets. Needs Shoehorn 0.8.0. |
 | `ctx.addon` | *(always available)* | The addon's `id`, `version` and `tier`, read-only. Version and tier are empty before Shoehorn 0.8.0. |
 | `ctx.shoehorn` | *(always available)* | The Shoehorn that runs the addon: `ctx.shoehorn.version`, as in `0.8.1`. Needs Shoehorn 0.8.0; an older one has no `ctx.shoehorn`. See [Compatibility](#compatibility). |
@@ -868,11 +901,17 @@ These are the answers from Shoehorn 0.8.0:
 
 The answer's `body` is parsed when it is valid JSON, whatever its `Content-Type` says. Anything else arrives as text. An answer over 1 MB throws `RESPONSE_TOO_LARGE` and nothing of it arrives. When a page of results can be that large, catch the code and ask for fewer at a time: the example halves its page when a request fails.
 
-The `owner` your addon writes on an entity is a label. `get()` gives it back, but Shoehorn doesn't count it as ownership: the entity isn't listed under that team in the web app or over MCP, and `ctx.entities.list({ owner })` doesn't find it. That filter finds entities whose owner comes from somewhere else, such as an entity file.
-
 `list()` leaves out cloud entities that are marked end-of-life. `get()` still returns them.
 
 Before 0.8.0, `upsert` and `delete` answered `"ok"`, a missing entity was `undefined`, and an empty list had no `entities`. An addon that also runs on an older Shoehorn should test with `if (!entity)` and `entities ?? []`. Header names came as `Retry-After`. That spelling still answers, but `Object.keys(headers)` lists only the lower-cased one.
+
+### Owners
+
+To make a team the owner of an entity your addon writes, ask for `entities:own` next to `entities:write` in the manifest and set `owner` to the team's slug. The entity is then listed under that team in the web app and over MCP, and `ctx.entities.list({ owner })` finds it. An admin approves the scope when you publish.
+
+An `owner` is a label when no team has that slug, or when the addon doesn't have the scope. `get()` still gives it back. Shoehorn checks again each time you write the entity, also when nothing on it changed. A team someone creates later owns the entity after your addon writes it again, and a deleted team stops owning it then. If your sync skips entities that didn't change, their owners aren't checked either.
+
+Slugs are compared exactly, so `Payments` isn't `payments`. In a test, pass the teams that exist to the mock: `createMockCtx({ manifest, teams: ['payments'] })`.
 
 ### Errors
 
@@ -998,14 +1037,41 @@ A webhook and a sync can run at the same moment. When both change the same key, 
 ctx.state.update<string[]>('queue', ids => [...(ids ?? []), issue.id]);
 ```
 
-- **The sender needs a Shoehorn key.** A delivery is authorized like a route call: a key with `marketplace:call`, sent as `Authorization: Bearer`. Shoehorn doesn't check a sender's signature, and a signature header such as `X-Hub-Signature` doesn't reach your code. A service that can only sign its deliveries can't deliver to an addon directly.
+- **The sender needs a Shoehorn key**, unless it signs its webhooks (below). A delivery is authorized like a route call: a key with `marketplace:call`, sent as `Authorization: Bearer`.
 - **`req.event`** is the delivery's `X-Webhook-Event` header, and `""` without one.
 - **`req.body`** is the body as text, up to 1 MB. Parse it yourself. A delivery without a body has no `body`.
 - **`req.headers`** is the short list a route gets, and `x-webhook-event`.
 - **The answer** keeps your `status` and `body`. A webhook's answer keeps none of your headers, and a `3xx` or `1xx` status becomes `200`. Return nothing and the sender gets `204`.
 - An addon without `handleWebhook` answers `404` with the code `ADDON_NO_HANDLER`. A handler has the time and memory a route has, and five failures in a row don't switch the addon off: only scheduled syncs count.
 
-The manifest has no webhook field. Defining the function is enough.
+The manifest needs nothing for this. Defining the function is enough.
+
+#### Services that sign
+
+*Needs Shoehorn 0.8.0.* GitHub, GitLab, Stripe and services that follow [Standard Webhooks](https://www.standardwebhooks.com) sign what they send. Name the sender on a secret, and Shoehorn checks each delivery before your handler runs:
+
+```json
+"webhook_secret": { "label": "Webhook secret", "type": "secret", "webhook": "github" }
+```
+
+`webhook` is `github`, `gitlab`, `stripe` or `standard`. The service delivers to `/api/v1/webhooks/addons/{slug}/signed` and needs no Shoehorn key. `shoehorn addon status` shows the address.
+
+```typescript
+export function handleWebhook(req: WebhookRequest): WebhookResponse | void {
+  if (req.sender !== 'github' || req.event !== 'push' || req.body === undefined) return;
+  const push = JSON.parse(req.body) as { repository: { full_name: string } };
+  ctx.state.set('changed:' + push.repository.full_name, true);
+}
+```
+
+- **`req.sender`** is set only when Shoehorn checked the signature. A delivery with a Shoehorn key has none, so check it when your addon takes both.
+- **`req.event`** is the sender's name for the event. Stripe and Standard Webhooks have it in the body, and `req.event` is `""`.
+- **`req.id`** is the sender's id for the delivery. GitHub doesn't sign it.
+- **The same delivery can come twice.** Some services send again when a delivery fails, and anyone who manages the webhook can send it again by hand. Write the handler so that a second run changes nothing.
+- **Answer fast.** GitHub and GitLab give up after about 10 seconds. Note in `ctx.state` what changed and let the sync do the work.
+- Your code can't read the secret and never sees the signature. The secret takes at least 16 characters.
+- Two secrets with `webhook` are fine: two senders, or the old and the new secret while you change one.
+- Publishing asks to accept `secret:webhook_secret webhook:github`.
 
 ### QuickJS sandbox limitations
 

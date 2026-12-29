@@ -158,6 +158,32 @@ export function parseGrants(network: unknown): NetworkGrant[] {
   return grants;
 }
 
+/** Whether a text is a host as a secret's `hosts` takes it: a name, with a port or a wildcard first label if need be. */
+export function isHost(text: string): boolean {
+  return /^(\*\.)?[a-z0-9_-]+(\.[a-z0-9_-]+)*(:\d+)?$/i.test(text) && !/^[\d.]+(:\d+)?$/.test(text);
+}
+
+/** Reads the `hosts` of a secret field: host names, each with an optional port or a wildcard first label. */
+export function parseHosts(hosts: string[]): NetworkGrant[] {
+  return hosts.flatMap(host => parseGrants([`https://${host}/*`]));
+}
+
+/** The hosts as Shoehorn names them in a message. */
+export function hostNames(hosts: NetworkGrant[]): string {
+  return hosts.map(({ host, port }) => (port === '' ? host : `${host}:${port}`)).join(', ');
+}
+
+/** Whether a request to the URL goes to one of a secret's hosts. */
+export function goesTo(hosts: NetworkGrant[], url: string): boolean {
+  const target = readUrl(url);
+  return !target.hasUser && hosts.some(host => matches(host, target));
+}
+
+/** The host of a URL with its port, as it was written. */
+export function hostOf(url: string): string {
+  return readUrl(url).origin.replace(/^[^:]*:\/\//, '');
+}
+
 /** Refuses a request the addon's `permissions.network` doesn't allow. */
 export function checkRequest(grants: NetworkGrant[], method: string, url: string): void {
   const reason = unreadable(url);

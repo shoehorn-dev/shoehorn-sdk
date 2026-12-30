@@ -22,16 +22,6 @@
       ],
       "total": 5
     },
-    "filtersShoehornDoesNotKnow": {
-      "ids": [
-        "billing-lib",
-        "checkout-web",
-        "conformance:mine",
-        "payments-api",
-        "conformance:aaa"
-      ],
-      "total": 5
-    },
     "keys": [
       "entities",
       "total"

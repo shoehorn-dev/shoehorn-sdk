@@ -29,13 +29,14 @@ import type {
   AddonEntityInput,
   EntityBatchResult,
   EntityListFilter,
+  OwnEntityPage,
   HttpRequestOptions,
   HttpResponse,
 } from '../backend/types.js';
 import { checkEntity, sameFields, visibleFields, type EntityFields } from './entity-rules.js';
 import type { AddonError } from '../backend/errors.js';
 import { LIMITS } from '../backend/limits.js';
-import { readEntityArg, readFilterArg, readTextArg, viaJson } from './arg-types.js';
+import { readEntityArg, readFilterArg, readOwnPageArg, readTextArg, viaJson } from './arg-types.js';
 import { hostError } from './host-error.js';
 import { checkHeaders, fillSecretHeaders, readHttpRequest } from './http-options.js';
 import { readManifest } from './manifest-rules.js';
@@ -109,12 +110,13 @@ export interface CapturedHttpRequest {
  * The {@link args} value varies by operation:
  * - `get` / `delete` — the entity `serviceId` string.
  * - `list` — the {@link EntityListFilter} (or `undefined` if none).
+ * - `listMine` — the {@link OwnEntityPage} (or `undefined` if none).
  * - `upsert` — the entity object (without `createdAt` / `updatedAt`).
  * - `upsertMany` — the array of entities.
  */
 export interface CapturedEntityOp {
   /** The type of entity operation performed. */
-  op: 'get' | 'list' | 'upsert' | 'upsertMany' | 'delete';
+  op: 'get' | 'list' | 'listMine' | 'upsert' | 'upsertMany' | 'delete';
   /** The arguments passed to the operation (shape depends on {@link op}). */
   args: unknown;
 }
@@ -178,6 +180,11 @@ function cutText(text: string, limit: number): string {
   let cut = limit;
   while (cut > 0 && (bytes[cut] & 0xc0) === 0x80) cut -= 1;
   return `${new TextDecoder().decode(bytes.subarray(0, cut))}...[truncated]`;
+}
+
+/** How many entities a page has when the addon asked for `asked`. */
+function pageSize(asked: number | undefined): number {
+  return Math.min(asked !== undefined && asked > 0 ? asked : LIMITS.entityListDefault, LIMITS.entityListMax);
 }
 
 // Names in the order Shoehorn takes them: by their UTF-8 bytes, which is the order of their
@@ -814,9 +821,19 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
             if (a.fields.name !== b.fields.name) return a.fields.name < b.fields.name ? -1 : 1;
             return a.fields.serviceId < b.fields.serviceId ? -1 : a.fields.serviceId > b.fields.serviceId ? 1 : 0;
           });
-        const limit = Math.min(by.limit !== undefined && by.limit > 0 ? by.limit : LIMITS.entityListDefault, LIMITS.entityListMax);
+        const limit = pageSize(by.limit);
         const offset = by.offset !== undefined && by.offset > 0 ? by.offset : 0;
         return { entities: found.slice(offset, offset + limit).map(answerEntity), total: found.length };
+      },
+      listMine: (page?: OwnEntityPage) => {
+        entityOps.push({ op: 'listMine', args: page });
+        needs(readsEntities, 'entities:read');
+        const { after = '', limit } = readOwnPageArg('ctx.entities.listMine', page);
+        const found = [...entities.values()]
+          .filter(e => e.own && e.fields.serviceId > after)
+          .sort((a, b) => (a.fields.serviceId < b.fields.serviceId ? -1 : 1));
+        const shown = found.slice(0, pageSize(limit));
+        return { entities: shown.map(answerEntity), next: found.length > shown.length ? shown.at(-1)!.fields.serviceId : null };
       },
       upsert: (entity: AddonEntityInput) => {
         entityOps.push({ op: 'upsert', args: entity });

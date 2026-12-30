@@ -8,6 +8,8 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ### Added
 
+- `ctx.entities.listMine()`: what your addon wrote, page by page. Nothing is skipped when entities are written or deleted meanwhile. Needs Shoehorn 0.8.0.
+- The README covers a first import that takes many runs, removing what is gone from the source, and who sees what an addon imports.
 - `storedEntities()` on what `createMockCtx()` returns: the entities in the mock catalog, so a test can check what the addon wrote without giving it `entities:read`.
 - `mockHttpResponse()` also takes a function that makes the answer from the request, for an API with pages.
 - `ctx.entities.upsertMany()`, which writes up to 100 entities in one call and lists the ones it refused. Needs Shoehorn 0.8.0.
@@ -43,6 +45,9 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ### Changed
 
+- A field Shoehorn doesn't know throws `VALIDATION`, in `ctx.entities` calls and in the mock. `tag` instead of `tags` used to be dropped without a word.
+- The README's examples send the token with `secretHeaders`, so the addon's code never holds it.
+- The example removes nothing when Jira answers with an empty list, and sends its token to Jira's hosts only.
 - The SDK is on [JSR](https://jsr.io/@shoehorn-dev/addon-sdk). Install it with `npx jsr add --save-dev @shoehorn-dev/addon-sdk`. Imports stay the same.
 - The types of `ctx` and the sandbox's other globals are in `globals.d.ts`. Name it in your `tsconfig.json`: `"files": ["node_modules/@shoehorn-dev/addon-sdk/globals.d.ts"]`. They used to come with an import from the backend entry point.
 - Working on the SDK takes Node 24 or later. CI runs on 24 and 26.

@@ -44,6 +44,10 @@ Read these files in the SDK's folder. They are what the installed version does.
 - An addon writes and deletes only its own entities. Their `serviceId` starts with the addon's slug and a colon: `my-addon:item-1`.
 - `upsertMany` writes up to `LIMITS.entityBatch` entities in one call. An entity it refuses comes back in `failed`, and the others are written.
 - `list` returns pages: `limit` and `offset`. They come in order of name, and of id where names are the same, so a walk over the pages meets each entity once.
+- `upsert` and `upsertMany` save the whole entity. A field you leave out is cleared. To change one field, start from what `get` answers.
+- A field Shoehorn doesn't know throws `VALIDATION`, on an entity and on a filter. In `upsertMany` it doesn't throw: that entity comes back in `failed`.
+- `listMine({ after, limit })` returns what this addon wrote, in the order of the ids. `next` is the `after` of the next page. Use it to find what is gone from the source.
+- Never delete because the source answered with an empty list. A token that lost its access often gets a `200` and no items. Return `{ success: false, message }` and delete nothing. It can happen on a later page too, where it looks like the last one: Jira Cloud does this. Before you delete, make the requests that fail without access: `GET /rest/api/3/myself` for the token and `GET /rest/api/3/project/PROJ` for the project. The project alone isn't enough, because a public one answers without a valid token.
 
 ## Syncs
 
@@ -81,7 +85,7 @@ A status the other side answers with, such as 404 or 500, is not an error: `requ
 
 `createMockCtx({ manifest })` from `@shoehorn-dev/addon-sdk/testing` gives a `ctx` that applies the project's own manifest and answers as Shoehorn does. Assign it to `globalThis.ctx`, call the handler, and assert on what it returned and on `logs`, `httpRequests`, `entityOps` and `stateOps`. `mockHttpResponse()` says what a request gets. A request nothing answers throws, so a test can't pass on a made-up response.
 
-The mock holds a test to the sizes and counts in `LIMITS`. It doesn't reproduce time, memory, or a call that waits for its turn.
+The mock holds a test to the sizes and counts in `LIMITS`. It doesn't reproduce time, memory, a call that waits for its turn, or a webhook that changes state in the middle of a sync. A variable at the top of the file keeps its value between calls in a test, and never does in Shoehorn.
 
 ## Never
 

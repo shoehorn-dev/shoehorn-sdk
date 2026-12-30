@@ -4,6 +4,7 @@
   "result": {
     "get": "PERMISSION_DENIED: addon does not have entities:read permission",
     "list": "PERMISSION_DENIED: addon does not have entities:read permission",
+    "listMine": "PERMISSION_DENIED: addon does not have entities:read permission",
     "remove": "PERMISSION_DENIED: addon does not have entities:write permission",
     "upsert": "PERMISSION_DENIED: addon does not have entities:write permission",
     "upsertMany": "PERMISSION_DENIED: addon does not have entities:write permission"

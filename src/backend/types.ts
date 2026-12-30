@@ -174,6 +174,22 @@ export interface EntityListResult {
   total: number;
 }
 
+/** Which page {@link AddonEntities.listMine} answers. */
+export interface OwnEntityPage {
+  /** Entities with a `serviceId` after this one. Pass the `next` of the page before. */
+  after?: string;
+  /** Maximum number of entities to return: 50 unless you say otherwise, and at most 100. */
+  limit?: number;
+}
+
+/** One page of the entities your addon wrote, returned by {@link AddonEntities.listMine}. */
+export interface OwnEntityListResult {
+  /** The page, in the order of `serviceId`. */
+  entities: AddonEntity[];
+  /** The `after` of the next page, or `null` when this is the last one. */
+  next: string | null;
+}
+
 // ---------------------------------------------------------------------------
 // HTTP types
 // ---------------------------------------------------------------------------
@@ -376,7 +392,7 @@ export interface AddonHttp {
    * @example
    * ```ts
    * const resp = ctx.http.request<{ items: string[] }>("GET", "https://api.example.com/items", {
-   *   headers: { Authorization: `Bearer ${ctx.secrets.get("api_token")}` },
+   *   secretHeaders: { Authorization: { secret: "api_token", prefix: "Bearer " } },
    *   timeout: 10,
    * });
    * ctx.log.info("fetched items", { count: resp.body.items.length });
@@ -425,12 +441,35 @@ export interface AddonEntities {
   list(filter?: EntityListFilter): EntityListResult;
 
   /**
+   * List the entities your addon wrote, and nobody else's (Shoehorn 0.8.0 and later).
+   *
+   * Pages follow the order of `serviceId`, so nothing that is written or deleted while you go
+   * through them moves the rest. Use it to clean up what is gone from your source.
+   *
+   * @example
+   * ```ts
+   * let after: string | undefined;
+   * do {
+   *   const page = ctx.entities.listMine({ after, limit: 100 });
+   *   for (const entity of page.entities) {
+   *     if (!seen.has(entity.serviceId)) ctx.entities.delete(entity.serviceId);
+   *   }
+   *   after = page.next ?? undefined;
+   * } while (after !== undefined);
+   * ```
+   */
+  listMine(page?: OwnEntityPage): OwnEntityListResult;
+
+  /**
    * Create a new entity or update an existing one (matched by `serviceId`).
    *
-   * Timestamp fields (`createdAt`, `updatedAt`) are managed by the platform
-   * and must not be provided.
+   * The whole entity is saved: a field you leave out is cleared. A field Shoehorn doesn't know
+   * throws `VALIDATION`.
    *
-   * @param entity - Entity data without platform-managed timestamps.
+   * Shoehorn sets `createdAt` and `updatedAt`. What you pass for them is ignored, so you can
+   * start from what `get` answered.
+   *
+   * @param entity - The entity to store.
    * @returns The stored entity and what became of it. `unchanged` means it already had these
    *          values and nothing was written. Before Shoehorn 0.8.0 the status was always `"ok"`.
    *
@@ -645,9 +684,8 @@ export interface AddonState {
  * ```ts
  * // Available as a global — no import needed in addon code.
  * ctx.log.info("addon started", { version: ctx.addon.version });
- * const token = ctx.secrets.get("api_token");
  * const resp = ctx.http.request("GET", "https://api.example.com/data", {
- *   headers: { Authorization: `Bearer ${token}` },
+ *   secretHeaders: { Authorization: { secret: "api_token", prefix: "Bearer " } },
  * });
  * ```
  */
@@ -689,7 +727,8 @@ export interface RouteRequest {
   /** Request path relative to the addon's route mount point. */
   path: string;
   /**
-   * Parsed query-string parameters, empty without any. Before Shoehorn 0.8.0 it was missing then.
+   * Parsed query-string parameters, empty without any. The first value counts when a parameter is
+   * repeated. Before Shoehorn 0.8.0 it was missing then.
    */
   query: Record<string, string>;
   /**

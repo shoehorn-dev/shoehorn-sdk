@@ -63,6 +63,19 @@ jobs:
           cd "$RUNNER_TEMP/unpacked"
           npx --yes jsr@0.16.1 publish --dry-run --allow-dirty
 
+      # The example is a copy of the addon in shoehorn-addons. Only main is held to it: a
+      # branch can wait for the addon's own change to merge.
+      - name: Compare the example with shoehorn-addons
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git clone --quiet --depth 1 https://github.com/shoehorn-dev/shoehorn-addons.git "$RUNNER_TEMP/shoehorn-addons"
+          npm run example:pull -- "$RUNNER_TEMP/shoehorn-addons"
+          if [ -n "$(git status --porcelain examples)" ]; then
+            git diff examples
+            echo "::error::examples/jira-sync isn't what shoehorn-addons main has. Run 'npm run example:pull' and merge it."
+            exit 1
+          fi
+
       - name: Install the example against this SDK
         working-directory: examples/jira-sync
         run: npm install --no-save --no-audit --no-fund "$RUNNER_TEMP"/shoehorn-dev-addon-sdk-*.tgz

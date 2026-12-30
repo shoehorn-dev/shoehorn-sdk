@@ -12,6 +12,8 @@ export type {
   EntityLink,
   EntityListFilter,
   EntityListResult,
+  OwnEntityPage,
+  OwnEntityListResult,
   AddonSecrets,
   AddonMetadata,
   ShoehornInfo,

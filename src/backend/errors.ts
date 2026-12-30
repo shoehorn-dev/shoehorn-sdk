@@ -34,6 +34,8 @@ export const ErrorCode = {
    * less, such as a smaller page.
    */
   RESPONSE_TOO_LARGE: 'RESPONSE_TOO_LARGE',
+  /** Other runs kept changing the `ctx.state` key that `update()` changes. Nothing was written. Trying again may help. */
+  CONFLICT: 'CONFLICT',
   /**
    * Shoehorn failed. Trying again may help; the cause is in Shoehorn's log. A sync that lets it
    * through doesn't count toward switching the addon off.

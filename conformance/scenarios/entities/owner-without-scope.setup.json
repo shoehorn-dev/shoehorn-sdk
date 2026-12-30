@@ -1,0 +1,5 @@
+{
+  "stores": true,
+  "teams": ["team-web"],
+  "manifest": { "addon": { "permissions": { "shoehorn": ["entities:read", "entities:write"] } } }
+}

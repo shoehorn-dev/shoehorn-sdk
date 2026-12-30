@@ -63,8 +63,9 @@ export const LIMITS = {
    * Between the starts of two syncs of one addon, in seconds.
    *
    * A sync started by hand answers `409` with the code `SYNC_TOO_SOON`. A scheduled sync that
-   * falls inside it is skipped. A sync started by hand at any other time doesn't take the next
-   * scheduled one away.
+   * falls inside it is skipped. A sync that threw or reported a failure doesn't count once it
+   * has ended, so you can fix a setting and sync again right away. A sync started by hand at
+   * any other time doesn't take the next scheduled one away.
    */
   syncGapSeconds: 45,
   /**

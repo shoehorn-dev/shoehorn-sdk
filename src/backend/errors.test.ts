@@ -9,7 +9,7 @@ function coded(code: unknown, message = 'x'): Error {
 }
 
 describe('ErrorCode', () => {
-  it('holds the seven codes, each under its own name', () => {
+  it('holds the eight codes, each under its own name', () => {
     expect(ErrorCode).toEqual({
       VALIDATION: 'VALIDATION',
       PERMISSION_DENIED: 'PERMISSION_DENIED',
@@ -17,6 +17,7 @@ describe('ErrorCode', () => {
       RATE_LIMITED: 'RATE_LIMITED',
       UPSTREAM: 'UPSTREAM',
       RESPONSE_TOO_LARGE: 'RESPONSE_TOO_LARGE',
+      CONFLICT: 'CONFLICT',
       INTERNAL: 'INTERNAL',
     });
   });

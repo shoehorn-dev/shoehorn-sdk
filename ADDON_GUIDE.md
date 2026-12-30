@@ -7,7 +7,7 @@ For coding assistants, and for people, working on an addon that uses `@shoehorn-
 A bundle of JavaScript that Shoehorn runs in a QuickJS sandbox, and a `manifest.json` that says what the bundle may do. Shoehorn calls functions the bundle puts on the global object:
 
 - `handleRoute(request)`: a request to `/api/v1/addons/<slug>/...`. Returns `{ status, body, headers? }`.
-- `handleWebhook(delivery)`: a `POST` to `/api/v1/webhooks/addons/<slug>`. `delivery` is a `WebhookRequest`: `event`, `headers` and `body`, the body as text and missing when the delivery had none. Returns a `WebhookResponse`, `{ status, body? }`, or nothing for a `204`. Shoehorn doesn't check a sender's signature, and signature headers don't reach the addon.
+- `handleWebhook(delivery)`: a `POST` to `/api/v1/webhooks/addons/<slug>`. `delivery` is a `WebhookRequest`: `event`, `headers` and `body`, the body as text and missing when the delivery had none. Returns a `WebhookResponse`, `{ status, body? }`, or nothing for a `204`. A service that signs its webhooks (GitHub, GitLab, Stripe, Standard Webhooks) delivers to `/signed` below that address without a key: declare a secret with `"webhook": "github"` (or `gitlab`, `stripe`, `standard`) in `addon.config`. Shoehorn checks the signature first, and the handler gets `sender` and `id` too. Never check a signature in addon code. The same delivery can come twice.
 - The sync function the manifest names in `addon.sync.function`, on the schedule in `addon.sync.schedule`. Returns a `SyncResult`.
 
 A handler can be `async`. Each call is a fresh run of the whole bundle: nothing in memory survives from one call to the next. What has to survive goes in `ctx.state`.
@@ -35,7 +35,8 @@ Read these files in the SDK's folder. They are what the installed version does.
 
 - `ctx.http.request` reaches only the URLs and methods in `addon.permissions.network`, over HTTPS. A redirect has to be allowed too.
 - `ctx.entities` needs `entities:read` or `entities:write` in `addon.permissions.shoehorn`, and `ctx.secrets` needs `secrets:read`.
-- A setting an admin fills in is declared in `addon.config`. `ctx.config.get(key)` reads it as text. A credential is declared there with `"type": "secret"` and read with `ctx.secrets.get(key)`.
+- The `owner` you write on an entity makes a team its owner only with `entities:own` in `addon.permissions.shoehorn`, and only when it is the slug of a team that exists. Otherwise it is a label.
+- A setting an admin fills in is declared in `addon.config`. `ctx.config.get(key)` reads it as text. A credential is declared there with `"type": "secret"` and the `hosts` it is for, and sent with `secretHeaders: { Authorization: { secret: key, prefix: 'Bearer ' } }` in `ctx.http.request`. Code can't read a secret that has `hosts` or `webhook`. Leave `hosts` out only when the value has to go somewhere other than a header; then read it with `ctx.secrets.get(key)`.
 - When code needs a new permission, change the manifest in the same change. Publishing a version that adds permissions asks the publisher to accept them.
 
 ## Entities

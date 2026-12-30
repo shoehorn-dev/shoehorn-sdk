@@ -2,15 +2,15 @@
   "logs": [
     [
       "warn",
-      "ctx.http.request ignored the option \"timeoutMs\". It takes body, headers and timeout"
+      "ctx.http.request ignored the option \"timeoutMs\". It takes body, headers, secretHeaders and timeout"
     ],
     [
       "warn",
-      "ctx.http.request ignored the option \"retries\". It takes body, headers and timeout"
+      "ctx.http.request ignored the option \"retries\". It takes body, headers, secretHeaders and timeout"
     ],
     [
       "warn",
-      "ctx.http.request ignored the option \"query\". It takes body, headers and timeout"
+      "ctx.http.request ignored the option \"query\". It takes body, headers, secretHeaders and timeout"
     ]
   ],
   "requests": [

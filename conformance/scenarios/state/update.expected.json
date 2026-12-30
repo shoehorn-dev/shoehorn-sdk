@@ -1,0 +1,30 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "aNewKey": {
+      "gave": [
+        null
+      ]
+    },
+    "asyncFunction": "threw: VALIDATION: ctx.state.update: the function can't be async",
+    "calls": 2,
+    "changedMeanwhile": {
+      "gave": [
+        "other",
+        "mine"
+      ]
+    },
+    "emptyKey": "threw: VALIDATION: ctx.state: a key is required",
+    "itsOwnError": "threw: no code: mine",
+    "neverTheSame": "threw: CONFLICT: ctx.state.update: other runs kept changing \"key\"",
+    "noFunction": "threw: VALIDATION: ctx.state.update: the second argument has to be a function",
+    "notJSON": "threw: VALIDATION: ctx.state: the value of \"key\" can't be stored as JSON",
+    "stored": [
+      "other",
+      "mine"
+    ],
+    "tries": 10,
+    "undefinedLeavesIt": {}
+  }
+}

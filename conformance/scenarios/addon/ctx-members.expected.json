@@ -36,7 +36,8 @@
     "state": [
       "delete",
       "get",
-      "set"
+      "set",
+      "update"
     ]
   }
 }

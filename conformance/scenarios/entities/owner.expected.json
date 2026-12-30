@@ -1,0 +1,41 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "afterTheMove": {
+      "ids": [
+        "checkout-web",
+        "conformance:a"
+      ],
+      "total": 2
+    },
+    "again": "unchanged",
+    "batch": {
+      "created": 3,
+      "failed": [],
+      "unchanged": 0,
+      "updated": 0
+    },
+    "label": "team-nobody",
+    "moved": "updated",
+    "single": "created",
+    "written": {
+      "nobody": {
+        "ids": [],
+        "total": 0
+      },
+      "otherCase": {
+        "ids": [],
+        "total": 0
+      },
+      "web": {
+        "ids": [
+          "checkout-web",
+          "conformance:a",
+          "conformance:d"
+        ],
+        "total": 3
+      }
+    }
+  }
+}

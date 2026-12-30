@@ -1,6 +1,6 @@
 {
   "name": "@shoehorn-dev/addon-sdk",
-  "version": "0.8.0-preview.1",
+  "version": "0.8.0-preview.2",
   "description": "SDK for building Shoehorn addons - types, UI helpers, and testing utilities",
   "private": true,
   "type": "module",

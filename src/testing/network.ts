@@ -158,9 +158,21 @@ export function parseGrants(network: unknown): NetworkGrant[] {
   return grants;
 }
 
-/** Whether a text is a host as a secret's `hosts` takes it: a name, with a port or a wildcard first label if need be. */
+/**
+ * Whether a text is a host as a secret's `hosts` takes it: a name, with a port or a wildcard first
+ * label if need be. Shoehorn also refuses a wildcard under any domain where anyone can get a site,
+ * such as `*.co.uk`. The mock has no list of those and refuses `*.com` and the like only.
+ */
 export function isHost(text: string): boolean {
-  return /^(\*\.)?[a-z0-9_-]+(\.[a-z0-9_-]+)*(:\d+)?$/i.test(text) && !/^[\d.]+(:\d+)?$/.test(text);
+  return (
+    /^(\*\.)?[a-z0-9_-]+(\.[a-z0-9_-]+)*(:\d+)?$/i.test(text) && !/^[\d.]+(:\d+)?$/.test(text) && !/^\*\.[^.]+$/.test(text)
+  );
+}
+
+/** Whether a grant and a secret's host have a host in common. */
+export function leadsTo(grant: NetworkGrant, host: NetworkGrant): boolean {
+  const covers = (a: string, b: string): boolean => a === b || (a.startsWith('*.') && b.replace(/^\*/, '').endsWith(a.slice(1)));
+  return (grant.port || '443') === (host.port || '443') && (covers(grant.host, host.host) || covers(host.host, grant.host));
 }
 
 /** Reads the `hosts` of a secret field: host names, each with an optional port or a wildcard first label. */

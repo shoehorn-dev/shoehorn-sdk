@@ -1,5 +1,5 @@
 import type { WebhookSender } from '../backend/types.js';
-import { isHost, parseGrants, parseHosts, type NetworkGrant } from './network.js';
+import { hostNames, isHost, leadsTo, type NetworkGrant, parseGrants, parseHosts } from './network.js';
 
 /** What the mock takes from an addon's manifest. */
 export interface AddonRules {
@@ -34,15 +34,25 @@ function isText(value: unknown): value is string {
   return typeof value === 'string';
 }
 
+/** What Shoehorn takes for the name of a config field. */
+const configKey = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
+
 /** Shoehorn refuses hosts it can't read, so the mock does too: the secret would read as one without. */
-function readHosts(key: string, hosts: unknown): NetworkGrant[] {
+function readHosts(key: string, hosts: unknown, network: NetworkGrant[]): NetworkGrant[] {
   const usable = Array.isArray(hosts) && hosts.length > 0 && hosts.every(host => isText(host) && isHost(host));
   if (!usable) {
     throw new Error(
       `createMockCtx: addon.config.${key}.hosts has to list hosts, such as api.example.com or *.example.com (got ${JSON.stringify(hosts)}).`,
     );
   }
-  return parseHosts(hosts as string[]);
+  const read = parseHosts(hosts as string[]);
+  const outside = read.filter(host => !network.some(grant => leadsTo(grant, host)));
+  if (outside.length > 0) {
+    throw new Error(
+      `createMockCtx: addon.config.${key}.hosts names ${hostNames(outside)}, which addon.permissions.network doesn't allow.`,
+    );
+  }
+  return read;
 }
 
 const senders: Record<WebhookSender, true> = { github: true, gitlab: true, standard: true, stripe: true };
@@ -65,10 +75,18 @@ export function readManifest(manifest: object): AddonRules {
   const scopes = (Array.isArray(permissions.shoehorn) ? permissions.shoehorn : []).filter(isText).map(scope => scope.trim());
   const secretFields = Object.entries(dict(addon.config)).filter(([, field]) => dict(field).type === 'secret');
   const secretKeys = secretFields.map(([key]) => key);
-  const secretHosts = secretFields.flatMap(([key, field]): Array<[string, NetworkGrant[]]> => {
-    const { hosts } = dict(field);
-    return hosts === undefined || hosts === null ? [] : [[key, readHosts(key, hosts)]];
-  });
+  const grants = parseGrants(permissions.network);
+  for (const [key, field] of Object.entries(dict(addon.config))) {
+    if (!configKey.test(key)) {
+      throw new Error(
+        `createMockCtx: addon.config has a field named ${JSON.stringify(key)}. A name is 1 to 128 letters (a to z), digits, dots, hyphens and underscores, and starts with a letter, a digit or an underscore.`,
+      );
+    }
+    const { type, hosts } = dict(field);
+    if (type !== 'secret' && hosts !== undefined && hosts !== null) {
+      throw new Error(`createMockCtx: addon.config.${key}.hosts is only for a secret.`);
+    }
+  }
   for (const [key, field] of Object.entries(dict(addon.config))) {
     const { type, webhook, hosts } = dict(field);
     if (webhook === undefined || webhook === null) continue;
@@ -79,6 +97,10 @@ export function readManifest(manifest: object): AddonRules {
       : undefined;
     if (wrong !== undefined) throw new Error(`createMockCtx: addon.config.${key}.webhook ${wrong}.`);
   }
+  const secretHosts = secretFields.flatMap(([key, field]): Array<[string, NetworkGrant[]]> => {
+    const { hosts } = dict(field);
+    return hosts === undefined || hosts === null ? [] : [[key, readHosts(key, hosts, grants)]];
+  });
   const secretWebhooks = secretFields.flatMap(([key, field]): Array<[string, WebhookSender]> => {
     const { webhook } = dict(field);
     return webhook === undefined || webhook === null ? [] : [[key, readSender(key, webhook)]];
@@ -88,7 +110,7 @@ export function readManifest(manifest: object): AddonRules {
     version: text(metadata.version),
     tier: text(addon.tier),
     scopes: new Set(scopes),
-    grants: parseGrants(permissions.network),
+    grants,
     secretKeys: new Set(secretKeys),
     secretHosts: new Map(secretHosts),
     secretWebhooks: new Map(secretWebhooks),

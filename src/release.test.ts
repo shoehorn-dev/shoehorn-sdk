@@ -367,3 +367,33 @@ describe('the workflows', () => {
     expect(ci).toMatch(/working-directory: examples\/jira-sync\n\s+run: npm test/);
   });
 });
+
+// A version can be on JSR without a release, when the job that makes it failed. Making it from a
+// later run would tie the release to whatever commit that run has (P-QA-8).
+describe('publish.yml: the release step', () => {
+  const script = jobsOf('publish.yml').release?.steps?.find(step => step.name === 'Create the GitHub release')?.run ?? '';
+  const made = mkdtempSync(join(tmpdir(), 'release-step-'));
+  afterAll(() => rmSync(made, { recursive: true, force: true }));
+
+  // gh is a function here: it answers whether the release is there, and says when it makes one.
+  const release = (published: string, there: boolean): { status: number | null; out: string } => {
+    const file = join(made, 'step.sh');
+    writeFileSync(file, `gh() { if [ "$2" = view ]; then return ${there ? 0 : 1}; fi; echo "made $3"; }\n${script}`);
+    const result = spawnSync('bash', ['-e', 'step.sh'], {
+      cwd: made,
+      encoding: 'utf8',
+      env: { ...process.env, TAG: 'v0.8.0', PUBLISHED: published, PRERELEASE: 'false', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'abc' },
+    });
+    return { status: result.status, out: result.stdout + result.stderr };
+  };
+
+  it.each([
+    ['this run published it', 'success', false, 0, 'made v0.8.0'],
+    ['an earlier run did', 'skipped', false, 1, '::error::v0.8.0 is on JSR and has no release'],
+    ['the release is there', 'skipped', true, 0, 'is there already'],
+  ])('%s', (_, published, there, status, says) => {
+    const result = release(published, there);
+    expect(result.out).toContain(says);
+    expect(result.status).toBe(status);
+  });
+});

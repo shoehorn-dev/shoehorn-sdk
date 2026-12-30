@@ -17,7 +17,7 @@
     },
     "emptyKey": "threw: VALIDATION: ctx.state: a key is required",
     "itsOwnError": "threw: no code: mine",
-    "neverTheSame": "threw: INTERNAL: ctx.state.update: other runs kept changing \"key\"",
+    "neverTheSame": "threw: CONFLICT: ctx.state.update: other runs kept changing \"key\"",
     "noFunction": "threw: VALIDATION: ctx.state.update: the second argument has to be a function",
     "notJSON": "threw: VALIDATION: ctx.state: the value of \"key\" can't be stored as JSON",
     "stored": [

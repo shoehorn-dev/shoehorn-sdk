@@ -24,7 +24,7 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 - `createMockCtx()` applies your manifest as Shoehorn does: the scopes, the URLs and methods in `permissions.network`, and the declared secrets.
 - `httpRequests[n].sent`: the request as Shoehorn sends it, with the method in upper case, header names in lower case and every value as text.
 - A conformance suite in `conformance/`. Shoehorn records what its runtime answers to each scenario, and the mock has to give the same.
-- `ErrorCode`, `isAddonError()`, `AddonError` and `AddonErrorCode` in the backend entry point. From Shoehorn 0.8.0 every error a `ctx` call throws has a `code`: `VALIDATION`, `PERMISSION_DENIED`, `NOT_FOUND`, `RATE_LIMITED`, `UPSTREAM`, `RESPONSE_TOO_LARGE` or `INTERNAL`. The README has the table. `isAddonError()` also takes a code a later Shoehorn adds.
+- `ErrorCode`, `isAddonError()`, `AddonError` and `AddonErrorCode` in the backend entry point. From Shoehorn 0.8.0 every error a `ctx` call throws has a `code`: `VALIDATION`, `PERMISSION_DENIED`, `NOT_FOUND`, `RATE_LIMITED`, `UPSTREAM`, `RESPONSE_TOO_LARGE`, `CONFLICT` or `INTERNAL`. The README has the table. `isAddonError()` also takes a code a later Shoehorn adds.
 - A log line in `createMockCtx()` keeps the fields Shoehorn keeps: as JSON holds them, the first 20 by name, and a long value cut. `fieldsLeftOut` marks a line whose fields couldn't be written.
 - `RouteResponse.body` is optional, for an answer without a body.
 - The type check of `examples/jira-sync` refuses browser and Node APIs in backend code, as a project from `shoehorn addon init` does. Its manifest asks Jira for `GET` only.

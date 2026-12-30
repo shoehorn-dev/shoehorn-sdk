@@ -131,7 +131,7 @@ Key fields:
 - **`permissions.shoehorn`** - Platform API scopes (`entities:read`, `entities:write`, `entities:own`, `secrets:read`). Shoehorn 0.8.0 refuses a publish that asks for a scope it doesn't have
 - **`sync.schedule`** - Five-field cron expression in UTC, such as `0 6 * * 1-5`, with at least 5 minutes between two runs. See [sync](https://docs.shoehorn.dev/catalog/addon-manifests#sync)
 - **`sync.function`** - Exported function name the runtime calls. Shoehorn 0.8.0 refuses a publish whose code doesn't export it
-- **`config`** - Admin-configurable settings (shown in the addon settings UI)
+- **`config`** - Admin-configurable settings (shown in the addon settings UI). A field's name has letters (a to z), digits, dots, hyphens and underscores
 - **`limits`** - More memory, time or HTTP requests than the defaults, from Shoehorn 0.8.0: `{ "memoryMb": 128, "routeSeconds": 10, "httpPerMinute": 200 }`. Whoever runs Shoehorn sets the maximum. See [limits](https://docs.shoehorn.dev/catalog/addon-manifests#limits)
 - **`frontend.widgets`** / **`frontend.entityTabs`** - UI extension points, not loaded in the SDK preview
 
@@ -925,6 +925,7 @@ From Shoehorn 0.8.0, every error a `ctx` call throws has a `code`. Compare the c
 | `RATE_LIMITED` | The call's turn comes after this run's time limit | In the next run |
 | `UPSTREAM` | The request went out and failed: DNS, the connection, a timeout, too many redirects | It may help |
 | `RESPONSE_TOO_LARGE` | The answer came and is over 1 MB, or doesn't fit in the run's memory once it is parsed | No. Ask for less, such as a smaller page |
+| `CONFLICT` | Other runs kept changing the `ctx.state` key you update. Nothing was written | It may help |
 | `INTERNAL` | Shoehorn failed | It may help. A sync that lets it through doesn't count toward switching the addon off |
 
 ```typescript

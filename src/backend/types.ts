@@ -618,7 +618,7 @@ export interface AddonState {
    *
    * @returns What `change` returned last.
    * @throws When `change` throws or is async, when the value can't be stored, or with the code
-   *   `INTERNAL` when other runs changed the key ten times in a row.
+   *   `CONFLICT` when other runs changed the key ten times in a row.
    *
    * @example
    * ```ts

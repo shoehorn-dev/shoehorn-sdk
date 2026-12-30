@@ -398,7 +398,7 @@
         },
         "config": {
           "type": "object",
-          "description": "The settings an admin fills in for this addon. Each key is one field.",
+          "description": "The settings an admin fills in for this addon. Each key is one field: letters, digits, dots, hyphens and underscores.",
           "additionalProperties": {
             "type": "object",
             "properties": {
@@ -443,6 +443,9 @@
               }
             },
             "additionalProperties": false
+          },
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
           }
         },
         "limits": {

@@ -63,11 +63,26 @@ describe('secretHeaders', () => {
     expect(httpRequests).toHaveLength(0);
   });
 
-  it.each(['api.example.com', [], ['https://api.example.com'], ['10.0.0.1'], ['[::1]'], ['api.example.com/v1'], ['*'], [1]])(
+  it.each(['api.example.com', [], ['https://api.example.com'], ['10.0.0.1'], ['[::1]'], ['api.example.com/v1'], ['*'], ['*.com'], ['*.com:8443'], ['localhost'], ['example.com'], ['api.example.com:8443'], [1]])(
     'does not take %j for hosts',
     hosts => {
       const bad = { ...manifest, addon: { ...manifest.addon, config: { token: { type: 'secret', hosts } } } };
       expect(() => createMockCtx({ manifest: bad })).toThrow('addon.config.token.hosts');
     },
   );
+
+  it.each([['api.example.com'], ['*.example.com'], ['*.eu.example.com'], ['API.example.com:443']])('takes %j, as publishing does', host => {
+    const good = { ...manifest, addon: { ...manifest.addon, config: { token: { type: 'secret', hosts: [host] } } } };
+    expect(() => createMockCtx({ manifest: good })).not.toThrow();
+  });
+
+  it('does not take hosts on a field that is no secret', () => {
+    const bad = { ...manifest, addon: { ...manifest.addon, config: { url: { type: 'text', hosts: ['api.example.com'] } } } };
+    expect(() => createMockCtx({ manifest: bad })).toThrow('addon.config.url.hosts is only for a secret');
+  });
+
+  it.each(['', 'a b', '-a', '.a', 'a\u001b[2J', 'l\u00f6sen', 'a'.repeat(129)])('does not take %j for the name of a field', key => {
+    const bad = { ...manifest, addon: { ...manifest.addon, config: { [key]: { type: 'text' } } } };
+    expect(() => createMockCtx({ manifest: bad })).toThrow('addon.config has a field named');
+  });
 });

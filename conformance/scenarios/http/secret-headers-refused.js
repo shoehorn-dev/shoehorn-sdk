@@ -27,6 +27,9 @@ function scenario() {
     asList: attempt([]),
     noSecret: attempt({ "X-Key": {} }),
     numberPrefix: attempt({ "X-Key": { secret: "api_token", prefix: 1 } }),
-    unknownField: attempt({ "X-Key": { secret: "api_token", suffix: "x" } })
+    unknownField: attempt({ "X-Key": { secret: "api_token", suffix: "x" } }),
+    otherCase: attempt({ "X-Key": { secret: "api_token" }, "x-key": { secret: "api_token" } }),
+    lineBreak: attempt({ "X-Key": { secret: "multi_line" } }),
+    firstByName: attempt({ "X-Key-B": { secret: "other" }, "X-Key-A": { secret: "free" } })
   };
 }

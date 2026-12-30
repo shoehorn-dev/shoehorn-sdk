@@ -1,0 +1,11 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "label": "team-web",
+    "owned": [
+      "checkout-web"
+    ],
+    "status": "created"
+  }
+}

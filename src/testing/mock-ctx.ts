@@ -899,7 +899,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
           storeState(key, next, json);
           return next;
         }
-        throw hostError('INTERNAL', `ctx.state.update: other runs kept changing ${JSON.stringify(key)}`);
+        throw hostError('CONFLICT', `ctx.state.update: other runs kept changing ${JSON.stringify(key)}`);
       },
       delete: (key: string): void => {
         checkStateKey(key);

@@ -25,6 +25,7 @@
 
 import type {
   AddonContext,
+  AddonDocInput,
   AddonEntity,
   AddonEntityInput,
   EntityBatchResult,
@@ -40,8 +41,10 @@ import { readEntityArg, readFilterArg, readOwnPageArg, readTextArg, viaJson } fr
 import { hostError } from './host-error.js';
 import { checkHeaders, fillSecretHeaders, readHttpRequest } from './http-options.js';
 import { readManifest } from './manifest-rules.js';
+import { type CapturedDocOp, mockDocs } from './mock-docs.js';
 import { checkRedirect, checkRequest, goesTo, hostNames, staysWithHost, type NetworkGrant } from './network.js';
 import { needsNewerShoehorn, SHOEHORN_VERSION, validMinimum } from './shoehorn-version.js';
+import { byCharacter, byteLength, cutText } from './text.js';
 
 // ---------------------------------------------------------------------------
 // Captured operation types
@@ -152,12 +155,6 @@ const STAY_WITH_HOST = ['authorization', 'www-authenticate', 'cookie', 'cookie2'
 /** Request headers that go when a redirect drops the body. */
 const BODY_HEADERS = ['content-encoding', 'content-language', 'content-location', 'content-type'];
 
-const utf8 = new TextEncoder();
-
-function byteLength(value: string): number {
-  return utf8.encode(value).length;
-}
-
 /** What Shoehorn logs in place of a message that String() throws on, such as an object without a prototype. */
 const UNSHOWN_MESSAGE = "[a message that can't be shown as text]";
 
@@ -173,29 +170,9 @@ function logText(value: unknown): string {
   return cutText(text, LIMITS.logMessageBytes);
 }
 
-// Text of at most limit bytes, cut between characters and marked when it was cut.
-function cutText(text: string, limit: number): string {
-  const bytes = utf8.encode(text);
-  if (bytes.length <= limit) return text;
-  let cut = limit;
-  while (cut > 0 && (bytes[cut] & 0xc0) === 0x80) cut -= 1;
-  return `${new TextDecoder().decode(bytes.subarray(0, cut))}...[truncated]`;
-}
-
 /** How many entities a page has when the addon asked for `asked`. */
 function pageSize(asked: number | undefined): number {
   return Math.min(asked !== undefined && asked > 0 ? asked : LIMITS.entityListDefault, LIMITS.entityListMax);
-}
-
-// Names in the order Shoehorn takes them: by their UTF-8 bytes, which is the order of their
-// characters and not that of JavaScript's own sort.
-function byCharacter(a: string, b: string): number {
-  const x = Array.from(a, c => c.codePointAt(0) ?? 0);
-  const y = Array.from(b, c => c.codePointAt(0) ?? 0);
-  for (let i = 0; i < x.length && i < y.length; i += 1) {
-    if (x[i] !== y[i]) return x[i] - y[i];
-  }
-  return x.length - y.length;
 }
 
 // What a line keeps of the fields it was given, as Shoehorn keeps them in the addon's log: as
@@ -311,6 +288,8 @@ export interface MockCtxOptions {
    * owned by the team its `owner` names; any other owner is a label. Defaults to no teams.
    */
   teams?: string[];
+  /** The documents the addon wrote in earlier runs. Defaults to none. */
+  docs?: AddonDocInput[];
   /** What `ctx.state` holds from earlier runs. Defaults to `{}`. */
   state?: Record<string, unknown>;
   /**
@@ -342,12 +321,19 @@ export interface MockCtxResult {
   entityOps: CapturedEntityOp[];
   /** All `ctx.state` operations captured in order. Cleared by {@link reset}. */
   stateOps: CapturedStateOp[];
+  /** All `ctx.docs` operations captured in order. Cleared by {@link reset}. */
+  docOps: CapturedDocOp[];
   /**
    * What the mock catalog holds now, by `serviceId`: the entities the test started with and what
    * the addon wrote. For the test's own checks, so it needs no scope in the manifest. The
    * entities are copies.
    */
   storedEntities(): AddonEntity[];
+  /**
+   * The documents the addon has now, by `id`, as Shoehorn stored them: the ones the test started
+   * with and what the addon wrote. A field without a value is left out. The documents are copies.
+   */
+  storedDocs(): AddonDocInput[];
   /**
    * Register what the other end answers.
    *
@@ -427,10 +413,10 @@ export interface MockCtxResult {
     kind?: 'connection' | 'timeout' | 'dns',
   ): void;
   /**
-   * Clear all captured operations (logs, HTTP requests, entity ops, state ops).
+   * Clear all captured operations (logs, HTTP requests, entity ops, state ops, doc ops).
    *
    * This does **not** remove registered HTTP response/error matchers,
-   * nor does it reset the entity/state stores or config/secrets. Useful for
+   * nor does it reset the entity, document and state stores or config/secrets. Useful for
    * isolating assertions between sequential calls in a single test.
    */
   reset(): void;
@@ -462,6 +448,7 @@ interface StoredEntity {
  *   the registered error matchers (checked first), then the response matchers.
  * - **Entities** — an in-memory catalog with Shoehorn's rules for what an addon may write, and
  *   for whose entities it may change.
+ * - **Documents** — what the addon wrote, with Shoehorn's rules and room for a document.
  * - **Config / Secrets** — key-value lookups returning `''` for unknown keys.
  * - **State** — an in-memory store seeded from options, with the same limits as Shoehorn.
  *
@@ -699,6 +686,10 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     return { entity: answerEntity(existing), status: 'updated' };
   }
 
+  // -- Documents --
+
+  const docs = mockDocs(options.docs ?? [], () => needs(allowed('docs:write'), 'docs:write'));
+
   // -- Secrets and state --
 
   function checkSecretKey(key: string): void {
@@ -888,6 +879,8 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
       },
     },
 
+    docs: docs.api,
+
     state: {
       get: <T = unknown>(key: string): T | null => {
         checkStateKey(key);
@@ -962,6 +955,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     httpRequests.length = 0;
     entityOps.length = 0;
     stateOps.length = 0;
+    docs.ops.length = 0;
     for (const said of warnings) said.clear();
   }
 
@@ -971,6 +965,8 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     httpRequests,
     entityOps,
     stateOps,
+    docOps: docs.ops,
+    storedDocs: docs.stored,
     storedEntities(): AddonEntity[] {
       return [...entities.values()]
         .map(answerEntity)
@@ -1003,6 +999,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
       httpMatchers.length = 0;
       httpErrorMatchers.length = 0;
       entities.clear();
+      docs.clear();
       config.clear();
       secrets.clear();
       stateStore.clear();

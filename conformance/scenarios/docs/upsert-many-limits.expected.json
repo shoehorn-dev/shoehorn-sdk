@@ -1,0 +1,35 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "aByteMore": "threw: VALIDATION: ctx.docs.upsertMany: the documents hold 2097153 bytes of text, and 2097152 is the most in one call",
+    "aNameMore": "threw: VALIDATION: ctx.docs.upsertMany: the documents hold 2097154 bytes of text, and 2097152 is the most in one call",
+    "empty": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "nothing": "threw: VALIDATION: ctx.docs.upsertMany takes an array of documents",
+    "nullBatch": "threw: VALIDATION: ctx.docs.upsertMany takes an array of documents",
+    "oneHundred": [
+      100,
+      0,
+      0,
+      0
+    ],
+    "oneHundredAgain": [
+      0,
+      0,
+      100,
+      0
+    ],
+    "oneHundredAndOne": "threw: VALIDATION: ctx.docs.upsertMany takes at most 100 documents, and got 101",
+    "twoMegabytes": [
+      0,
+      9,
+      0,
+      0
+    ]
+  }
+}

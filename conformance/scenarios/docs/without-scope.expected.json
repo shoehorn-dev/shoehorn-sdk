@@ -1,0 +1,11 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "listMine": "PERMISSION_DENIED: addon does not have docs:write permission",
+    "remove": "PERMISSION_DENIED: addon does not have docs:write permission",
+    "removeNumber": "PERMISSION_DENIED: addon does not have docs:write permission",
+    "upsertMany": "PERMISSION_DENIED: addon does not have docs:write permission",
+    "upsertManyText": "PERMISSION_DENIED: addon does not have docs:write permission"
+  }
+}

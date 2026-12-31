@@ -161,15 +161,15 @@ export const LIMITS = {
    */
   httpPerMinute: 120,
   /**
-   * ctx.entities calls a minute.
+   * ctx.entities and ctx.docs calls a minute, together.
    *
    * A call waits for its turn, and throws `RATE_LIMITED` only when that would come after the
-   * run's time limit. `upsertMany` counts one call for each entity it creates or changes, and
-   * at least one.
+   * run's time limit. `upsertMany` counts one call for each entity or document it creates or
+   * changes, and at least one.
    */
   entitiesPerMinute: 1200,
   /**
-   * ctx.entities calls that can go at once.
+   * ctx.entities and ctx.docs calls that can go at once.
    *
    * After these the calls go at the minute's pace.
    */
@@ -326,6 +326,90 @@ export const LIMITS = {
    * others are written. A link's URL starts with `http://` or `https://`.
    */
   entityLinks: 20,
+
+  // Documents
+  /**
+   * Documents in one upsertMany.
+   *
+   * The whole call throws `VALIDATION` and nothing is written.
+   */
+  docBatch: 100,
+  /**
+   * The text of all documents in one upsertMany, in bytes.
+   *
+   * The whole call throws `VALIDATION` and nothing is written. The names in `entities`, `teams`
+   * and `tags` count too.
+   */
+  docBatchBytes: 2097152,
+  /**
+   * Documents listMine returns when you set no limit.
+   *
+   * Ask for the next page with `after`.
+   */
+  docListDefault: 50,
+  /**
+   * Documents one listMine call can return.
+   *
+   * A larger `limit` is lowered to this, without an error.
+   */
+  docListMax: 100,
+  /**
+   * The text of one document, in bytes.
+   *
+   * That document comes back in `failed`, and the others are written. The text is never cut.
+   */
+  docBodyBytes: 262144,
+  /**
+   * A document's id, in characters.
+   *
+   * That document comes back in `failed`, and the others are written.
+   */
+  docIdLength: 255,
+  /**
+   * A document's title, in characters.
+   *
+   * That document comes back in `failed`, and the others are written.
+   */
+  docTitleLength: 255,
+  /**
+   * A document's url, in characters.
+   *
+   * That document comes back in `failed`, and the others are written.
+   */
+  docUrlLength: 2048,
+  /**
+   * A document's category, in characters.
+   *
+   * That document comes back in `failed`, and the others are written. A category holds letters
+   * a to z, digits, dots, slashes, hyphens and underscores, and can't start with an underscore.
+   */
+  docCategoryLength: 64,
+  /**
+   * Entities a document names, its teams, and its tags.
+   *
+   * That document comes back in `failed`, and the others are written. Each of the three has
+   * this limit of its own.
+   */
+  docNames: 50,
+  /**
+   * The name of an entity, a team or a tag on a document, in characters.
+   *
+   * That document comes back in `failed`, and the others are written.
+   */
+  docNameLength: 255,
+  /**
+   * Documents one installation keeps.
+   *
+   * A new document comes back in `failed`. Writing over one you already have still works.
+   */
+  docsPerInstallation: 5000,
+  /**
+   * The text of all documents one installation keeps, in MB.
+   *
+   * A document that would go over it comes back in `failed`. Delete some first. The names in
+   * `entities`, `teams` and `tags` count too.
+   */
+  docsTextMb: 100,
 
   // State
   /**

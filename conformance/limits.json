@@ -7,6 +7,7 @@
     { "id": "http", "title": "Requests your addon sends" },
     { "id": "routes", "title": "Calls to your addon" },
     { "id": "entities", "title": "Entities" },
+    { "id": "docs", "title": "Documents" },
     { "id": "state", "title": "State" },
     { "id": "secrets", "title": "Secrets" },
     { "id": "logs", "title": "Logs" },
@@ -135,14 +136,14 @@
     },
     {
       "id": "entitiesPerMinute", "group": "rate", "source": "addons",
-      "label": "`ctx.entities` calls a minute",
+      "label": "`ctx.entities` and `ctx.docs` calls a minute, together",
       "value": 1200, "unit": "count",
-      "whenHit": "A call waits for its turn, and throws `RATE_LIMITED` only when that would come after the run's time limit. `upsertMany` counts one call for each entity it creates or changes, and at least one.",
+      "whenHit": "A call waits for its turn, and throws `RATE_LIMITED` only when that would come after the run's time limit. `upsertMany` counts one call for each entity or document it creates or changes, and at least one.",
       "code": "RATE_LIMITED"
     },
     {
       "id": "entitiesAtOnce", "group": "rate", "source": "addons",
-      "label": "`ctx.entities` calls that can go at once",
+      "label": "`ctx.entities` and `ctx.docs` calls that can go at once",
       "value": 200, "unit": "count",
       "whenHit": "After these the calls go at the minute's pace."
     },
@@ -294,6 +295,96 @@
       "label": "Links on one entity",
       "value": 20, "unit": "count",
       "whenHit": "`upsert` throws `VALIDATION`. In `upsertMany` that entity comes back in `failed` and the others are written. A link's URL starts with `http://` or `https://`.",
+      "code": "VALIDATION"
+    },
+
+    {
+      "id": "docBatch", "group": "docs", "source": "addons",
+      "label": "Documents in one `upsertMany`",
+      "value": 100, "unit": "count",
+      "whenHit": "The whole call throws `VALIDATION` and nothing is written.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "docBatchBytes", "group": "docs", "source": "addons",
+      "label": "The text of all documents in one `upsertMany`",
+      "value": 2097152, "unit": "bytes",
+      "whenHit": "The whole call throws `VALIDATION` and nothing is written. The names in `entities`, `teams` and `tags` count too.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "docListDefault", "group": "docs", "source": "addons",
+      "label": "Documents `listMine` returns when you set no limit",
+      "value": 50, "unit": "count",
+      "whenHit": "Ask for the next page with `after`."
+    },
+    {
+      "id": "docListMax", "group": "docs", "source": "addons",
+      "label": "Documents one `listMine` call can return",
+      "value": 100, "unit": "count",
+      "whenHit": "A larger `limit` is lowered to this, without an error."
+    },
+    {
+      "id": "docBodyBytes", "group": "docs", "source": "addons",
+      "label": "The text of one document",
+      "value": 262144, "unit": "bytes",
+      "whenHit": "That document comes back in `failed`, and the others are written. The text is never cut.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "docIdLength", "group": "docs", "source": "addons",
+      "label": "A document's id",
+      "value": 255, "unit": "characters",
+      "whenHit": "That document comes back in `failed`, and the others are written.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "docTitleLength", "group": "docs", "source": "addons",
+      "label": "A document's title",
+      "value": 255, "unit": "characters",
+      "whenHit": "That document comes back in `failed`, and the others are written.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "docUrlLength", "group": "docs", "source": "addons",
+      "label": "A document's url",
+      "value": 2048, "unit": "characters",
+      "whenHit": "That document comes back in `failed`, and the others are written.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "docCategoryLength", "group": "docs", "source": "addons",
+      "label": "A document's category",
+      "value": 64, "unit": "characters",
+      "whenHit": "That document comes back in `failed`, and the others are written. A category holds letters a to z, digits, dots, slashes, hyphens and underscores, and can't start with an underscore.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "docNames", "group": "docs", "source": "addons",
+      "label": "Entities a document names, its teams, and its tags",
+      "value": 50, "unit": "count",
+      "whenHit": "That document comes back in `failed`, and the others are written. Each of the three has this limit of its own.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "docNameLength", "group": "docs", "source": "addons",
+      "label": "The name of an entity, a team or a tag on a document",
+      "value": 255, "unit": "characters",
+      "whenHit": "That document comes back in `failed`, and the others are written.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "docsPerInstallation", "group": "docs", "source": "addons",
+      "label": "Documents one installation keeps",
+      "value": 5000, "unit": "count",
+      "whenHit": "A new document comes back in `failed`. Writing over one you already have still works.",
+      "code": "VALIDATION"
+    },
+    {
+      "id": "docsTextMb", "group": "docs", "source": "addons",
+      "label": "The text of all documents one installation keeps",
+      "value": 100, "unit": "MB",
+      "whenHit": "A document that would go over it comes back in `failed`. Delete some first. The names in `entities`, `teams` and `tags` count too.",
       "code": "VALIDATION"
     },
 

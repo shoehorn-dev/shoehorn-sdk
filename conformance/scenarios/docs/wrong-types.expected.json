@@ -1,0 +1,91 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "batchCircular": "VALIDATION: ctx.docs.upsertMany: the documents can't be written as JSON",
+    "batchNumber": "VALIDATION: ctx.docs.upsertMany takes an array of documents",
+    "batchObject": "VALIDATION: ctx.docs.upsertMany takes an array of documents",
+    "batchText": "VALIDATION: ctx.docs.upsertMany takes an array of documents",
+    "deleteNumber": "VALIDATION: ctx.docs.delete: id has to be a string, got number",
+    "deleteObject": "VALIDATION: ctx.docs.delete: id has to be a string, got object",
+    "refused": {
+      "created": 0,
+      "failed": [
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: the document has to be an object, got string",
+          "id": "",
+          "index": 0
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: a document needs an id",
+          "id": "",
+          "index": 1
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: the document has to be an object, got array",
+          "id": "",
+          "index": 2
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: id has to be a string, got number",
+          "id": "",
+          "index": 3
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: title has to be a string, got number",
+          "id": "1",
+          "index": 4
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: body has to be a string, got object",
+          "id": "1",
+          "index": 5
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: url has to be a string, got boolean",
+          "id": "1",
+          "index": 6
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: updatedAt has to be a string, got number",
+          "id": "1",
+          "index": 7
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: category has to be a string, got array",
+          "id": "1",
+          "index": 8
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: entities has to be an array of strings, got string",
+          "id": "1",
+          "index": 9
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: teams has to be an array of strings, got object",
+          "id": "1",
+          "index": 10
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: tags has to be an array of strings, got number",
+          "id": "1",
+          "index": 11
+        }
+      ],
+      "unchanged": 0,
+      "updated": 0
+    }
+  }
+}

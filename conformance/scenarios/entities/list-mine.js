@@ -41,6 +41,7 @@ function scenario() {
     exactlyOnePage: ids({ limit: 4 }, true),
     limitZero: ids({ limit: 0 }, true),
     text: attempt(function () { return ids("x", true); }),
+    afterZero: attempt(function () { return ids({ after: "a\u0000" }, true); }),
     afterNumber: attempt(function () { return ids({ after: 5 }, true); }),
     limitFraction: attempt(function () { return ids({ limit: 1.5 }, true); }),
     offset: attempt(function () { return ids({ offset: 1 }, true); })

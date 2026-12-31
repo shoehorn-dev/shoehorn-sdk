@@ -11,3 +11,4 @@ export type {
   CapturedEntityOp,
   CapturedStateOp,
 } from './mock-ctx.js';
+export type { CapturedDocOp } from './mock-docs.js';

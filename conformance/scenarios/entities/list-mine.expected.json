@@ -15,6 +15,7 @@
       "ids": [],
       "next": null
     },
+    "afterZero": "VALIDATION: ctx.entities.listMine: after can't hold control characters",
     "all": {
       "ids": [
         "conformance:a-c",

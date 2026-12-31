@@ -522,6 +522,81 @@ export interface AddonEntities {
 }
 
 /**
+ * Documents an addon writes, available as `ctx.docs` (Shoehorn 0.8.0 and later).
+ *
+ * People find them in search and on the entities and teams they name, and an agent reads them over
+ * MCP. Uninstalling the addon deletes them.
+ *
+ * **Everyone who can sign in to Shoehorn can read what you write.** Shoehorn doesn't know who may
+ * open the page at its source, so write only what everyone may read.
+ *
+ * Requires the `docs:write` permission scope. An addon doesn't see documents others wrote.
+ *
+ * Limits: 100 documents and 2 MB of text a call. An addon keeps up to 5,000 documents and 100 MB
+ * of text. Each document that is created or changed counts as one of the 1,200 calls a minute
+ * `ctx.docs` shares with `ctx.entities`. `LIMITS` has every number.
+ */
+export interface AddonDocs {
+  /**
+   * Create or update up to 100 documents in one call, matched by `id`.
+   *
+   * The whole document is saved: a field you leave out is cleared. A document that can't be written
+   * doesn't stop the others: it's listed in `failed` with its place in the array and the reason.
+   * Documents that already have these values are left alone.
+   *
+   * A page can be found shortly after the call, usually within a few seconds. Someone who repeats a
+   * search they just ran can get the answer from before for up to 30 seconds.
+   *
+   * @param documents - At most 100 documents, each `id` once.
+   * @throws When nothing was written, for example without `docs:write`, with more than 100
+   *         documents or with more than 2 MB of text.
+   *
+   * @example
+   * ```ts
+   * const { failed } = ctx.docs.upsertMany(pages.map(page => ({
+   *   id: page.id,
+   *   title: page.title,
+   *   body: page.markdown,
+   *   url: page.link,
+   *   updatedAt: page.changed,
+   *   entities: ["payments-api"],
+   * })));
+   * for (const f of failed) ctx.log.warn("page refused", { id: f.id, reason: f.error });
+   * ```
+   */
+  upsertMany(documents: AddonDocInput[]): DocBatchResult;
+
+  /**
+   * List the documents your addon wrote, without their text.
+   *
+   * Compare `updatedAt` to skip a page that didn't change before you fetch it, and `id` to delete
+   * what is gone from your source. Pages follow the order of `id`, so nothing that is written or
+   * deleted while you go through them moves the rest.
+   *
+   * @example
+   * ```ts
+   * let after: string | undefined;
+   * do {
+   *   const page = ctx.docs.listMine({ after, limit: 100 });
+   *   for (const doc of page.documents) {
+   *     if (!seen.has(doc.id)) ctx.docs.delete(doc.id);
+   *   }
+   *   after = page.next ?? undefined;
+   * } while (after !== undefined);
+   * ```
+   */
+  listMine(page?: OwnDocPage): OwnDocListResult;
+
+  /**
+   * Delete a document your addon wrote. It goes from search too.
+   *
+   * @param id - The `id` you wrote it with.
+   * @throws `NOT_FOUND` when your addon has no such document.
+   */
+  delete(id: string): { status: 'deleted' };
+}
+
+/**
  * Secret storage available as `ctx.secrets`.
  *
  * The people who manage the addon set its secrets in Shoehorn. A read fetches the value from
@@ -627,6 +702,107 @@ export interface EntityBatchFailure {
   error: string;
 }
 
+// ---------------------------------------------------------------------------
+// Document types
+// ---------------------------------------------------------------------------
+
+/**
+ * A document as an addon writes it with {@link AddonDocs.upsertMany}: a page of a wiki, a runbook,
+ * a README.
+ *
+ * Limits: `body` up to 256 KB, `id` and `title` 255 characters, `url` 2,048, and 50 names each in
+ * `entities`, `teams` and `tags`. A document over one is refused, never cut. `LIMITS` has every
+ * number.
+ */
+export interface AddonDocInput {
+  /**
+   * The page's id where it comes from. It has to be unique within your addon only, so it takes no
+   * prefix.
+   */
+  id: string;
+  /** The title people see in search. */
+  title: string;
+  /**
+   * The text, as Markdown. Search looks through it and an agent reads it. Convert a page that
+   * comes as HTML first. An empty page is `""`.
+   */
+  body: string;
+  /**
+   * Where people read the page: `https://` or `http://`, without a user name or password. A
+   * search result opens it.
+   */
+  url: string;
+  /**
+   * When the page last changed at its source, as `new Date(value).toISOString()` writes it.
+   * Without it, or with a time still to come, search orders the page by when Shoehorn stored it.
+   */
+  updatedAt?: string;
+  /**
+   * What kind of document it is, such as `"runbook"` or `"adr"`. People filter on it. Letters a
+   * to z, digits, dots, slashes, hyphens and underscores, not starting with an underscore. It is
+   * stored in lower case.
+   */
+  category?: string;
+  /** Ids of the catalog entities the page is about. It shows on their Docs tab. */
+  entities?: string[];
+  /** Slugs of the teams the page is about. It shows on their Docs tab. */
+  teams?: string[];
+  /** Tags to find it by. */
+  tags?: string[];
+}
+
+/** What {@link AddonDocs.upsertMany} did with a batch. */
+export interface DocBatchResult {
+  /** Documents that are new. */
+  created: number;
+  /** Documents with at least one changed value. */
+  updated: number;
+  /** Documents that already had these values. */
+  unchanged: number;
+  /** Documents that weren't written, in the order you passed them. */
+  failed: DocBatchFailure[];
+}
+
+/** One document {@link AddonDocs.upsertMany} didn't write. */
+export interface DocBatchFailure {
+  /** Its place in the array you passed, from 0. */
+  index: number;
+  /** Its `id`, or an empty string when it had none. */
+  id: string;
+  /** What kind of refusal it is. */
+  code: AddonErrorCode;
+  /** Why it wasn't written, for people. Compare `code`, not this text. */
+  error: string;
+}
+
+/** Which page {@link AddonDocs.listMine} answers. */
+export interface OwnDocPage {
+  /** Documents with an `id` after this one. Pass the `next` of the page before. */
+  after?: string;
+  /** Maximum number of documents to return: 50 unless you say otherwise, and at most 100. */
+  limit?: number;
+}
+
+/** A document your addon wrote, as {@link AddonDocs.listMine} lists it: without its text. */
+export interface OwnDoc {
+  /** The page's id where it comes from. */
+  id: string;
+  /** Its title. */
+  title: string;
+  /** Where people read it. */
+  url: string;
+  /** The `updatedAt` you wrote, in UTC and in milliseconds, or `null` when you gave none. */
+  updatedAt: string | null;
+}
+
+/** One page of the documents your addon wrote, returned by {@link AddonDocs.listMine}. */
+export interface OwnDocListResult {
+  /** The page, in the order of `id`. */
+  documents: OwnDoc[];
+  /** The `after` of the next page, or `null` when this is the last one. */
+  next: string | null;
+}
+
 /**
  * What the addon remembers between runs, such as how far a sync got (Shoehorn 0.8.0 and later).
  *
@@ -698,6 +874,8 @@ export interface AddonContext {
   http: AddonHttp;
   /** Entity CRUD operations (requires `entities` permission scope). */
   entities: AddonEntities;
+  /** Documents for search and agents (requires the `docs:write` scope). From Shoehorn 0.8.0. */
+  docs: AddonDocs;
   /** Read-only secret storage. */
   secrets: AddonSecrets;
   /** What the addon remembers between runs. */

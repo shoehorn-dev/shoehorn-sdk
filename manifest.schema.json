@@ -216,6 +216,7 @@
               "items": {
                 "type": "string",
                 "enum": [
+                  "docs:write",
                   "entities:admin",
                   "entities:own",
                   "entities:read",
@@ -224,7 +225,7 @@
                   "secrets:read"
                 ]
               },
-              "description": "What the addon may do in Shoehorn itself: read or write catalog entities, read its secrets."
+              "description": "What the addon may do in Shoehorn itself: read or write catalog entities, write documents that everyone who can sign in can read, read its secrets."
             }
           },
           "description": "What the addon may reach. Anything that isn't listed is refused.",

@@ -28,6 +28,13 @@ export type {
   AddonState,
   EntityBatchResult,
   EntityBatchFailure,
+  AddonDocs,
+  AddonDocInput,
+  DocBatchResult,
+  DocBatchFailure,
+  OwnDoc,
+  OwnDocPage,
+  OwnDocListResult,
 } from './types.js';
 export { ErrorCode, isAddonError } from './errors.js';
 export { LIMITS } from './limits.js';

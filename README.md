@@ -129,7 +129,7 @@ Key fields:
 - **`$schema`** - Where your editor finds the manifest's schema, which ships with the SDK. With it the editor completes field names and marks a wrong one as you type. Shoehorn doesn't store it
 - **`metadata.minShoehornVersion`** - The oldest Shoehorn the addon runs on. An older one refuses to publish, install or load it. See [Compatibility](#compatibility)
 - **`permissions.network`** - URL patterns the addon can call, each with optional `methods` (all five when left out). Every redirect has to match too. Patterns use `https://`, name a host rather than an IP address, and can put `*` only first in the host (`*.example.com`, not `*.com`) or last in the path (`/api/*`). See [Network Permissions](https://docs.shoehorn.dev/catalog/addon-manifests#network-permissions).
-- **`permissions.shoehorn`** - Platform API scopes (`entities:read`, `entities:write`, `entities:own`, `secrets:read`). Shoehorn 0.8.0 refuses a publish that asks for a scope it doesn't have
+- **`permissions.shoehorn`** - Platform API scopes (`entities:read`, `entities:write`, `entities:own`, `docs:write`, `secrets:read`). Shoehorn 0.8.0 refuses a publish that asks for a scope it doesn't have
 - **`sync.schedule`** - Five-field cron expression in UTC, such as `0 6 * * 1-5`, with at least 5 minutes between two runs. See [sync](https://docs.shoehorn.dev/catalog/addon-manifests#sync)
 - **`sync.function`** - Exported function name the runtime calls. Shoehorn 0.8.0 refuses a publish whose code doesn't export it
 - **`config`** - Admin-configurable settings (shown in the addon settings UI). A field's name has letters (a to z), digits, dots, hyphens and underscores
@@ -852,7 +852,7 @@ Shoehorn before 0.8.0 has these two calls at `/api/v1/admin/addons/{slug}/secret
  dist/addon.js ──>│  QuickJS VM (backend sandbox)                  │
                   │    ctx.log / ctx.config / ctx.http              │
                   │    ctx.entities / ctx.secrets / ctx.addon       │
-                  │    ctx.state                                    │
+                  │    ctx.docs / ctx.state                         │
                   │                                                │
  dist/frontend.js>│  Browser (addon loader)                        │
                   │    not loaded in the SDK preview               │
@@ -875,6 +875,7 @@ Callers reach it over REST, under /api/v1/addons/{slug}/*.
 | `ctx.secrets` | `secrets:read` | Read-only access to encrypted secrets (AES-256-GCM). `ctx.secrets.get('key')`, `ctx.secrets.list()`. A secret that isn't set reads as `""`, and one with `hosts` [can't be read](#keep-a-secret-out-of-your-code). [Rate-limited](#large-syncs) from Shoehorn 0.8.0. |
 | `ctx.http` | `network` permission | Synchronous HTTP client. Requests and the redirects they follow are limited to the URLs and methods in `permissions.network`. [Rate-limited](#limits). |
 | `ctx.entities` | `entities:read`, `entities:write`, `entities:own` | Catalog entity CRUD. `entities:own` makes the `owner` you write count: see [Owners](#owners). `list(filter)`, `listMine(page)`, `get(id)`, `upsert(entity)`, `upsertMany(entities)`, `delete(id)`. `listMine` and `upsertMany` need Shoehorn 0.8.0. |
+| `ctx.docs` | `docs:write` | Documents for search and agents: `upsertMany(documents)`, `listMine(page)`, `delete(id)`. Everyone who can sign in can read them. See [Documents](#documents). Needs Shoehorn 0.8.0. |
 | `ctx.state` | *(always available)* | What the addon remembers between runs: `get(key)`, `set(key, value)`, `update(key, change)`, `delete(key)`. Up to 100 keys of up to 64 KB of JSON each, deleted when the addon is uninstalled. Not encrypted, so keep credentials in secrets. Needs Shoehorn 0.8.0. |
 | `ctx.addon` | *(always available)* | The addon's `id`, `version` and `tier`, read-only. Version and tier are empty before Shoehorn 0.8.0. |
 | `ctx.shoehorn` | *(always available)* | The Shoehorn that runs the addon: `ctx.shoehorn.version`, as in `0.8.1`. Needs Shoehorn 0.8.0; an older one has no `ctx.shoehorn`. See [Compatibility](#compatibility). |
@@ -892,6 +893,9 @@ These are the answers from Shoehorn 0.8.0:
 | `ctx.entities.listMine({ after, limit })` | `{ entities, next }`: what your addon wrote, in the order of the ids. `next` is the `after` of the next page, and `null` on the last one |
 | `ctx.entities.upsert(entity)` | `{ entity, status }`, where the status is `created`, `updated` or `unchanged` |
 | `ctx.entities.delete(id)` | `{ status: "deleted" }`. Throws when there is no such entity |
+| `ctx.docs.upsertMany(documents)` | `{ created, updated, unchanged, failed }`, as `ctx.entities.upsertMany` answers |
+| `ctx.docs.listMine({ after, limit })` | `{ documents, next }`: the `id`, `title`, `url` and `updatedAt` of what your addon wrote, in the order of the ids |
+| `ctx.docs.delete(id)` | `{ status: "deleted" }`. Throws when your addon has no such document |
 | `ctx.http.request(...)` | `{ status, headers, body }`, with lower-cased header names: `headers["retry-after"]` |
 
 `ctx.http.request` takes `body` (a string), `headers` and `timeout` (seconds, 30 at most). From 0.8.0 it throws when it can't use one of them, and sends nothing:
@@ -919,6 +923,58 @@ An `owner` is a label when no team has that slug, or when the addon doesn't have
 
 Slugs are compared exactly, so `Payments` isn't `payments`. In a test, pass the teams that exist to the mock: `createMockCtx({ manifest, teams: ['payments'] })`.
 
+### Documents
+
+`ctx.docs` puts pages from another system into Shoehorn: a wiki, runbooks, the READMEs of a Git host. People find them in search and on the Docs tab of the entities and teams they name. An agent reads them over MCP. Ask for `docs:write` in the manifest.
+
+```typescript
+const { failed } = ctx.docs.upsertMany([{
+  id: '98310',                      // the page's id where it comes from
+  title: 'Payments at night',
+  body: markdown,                   // Markdown, up to 256 KB
+  url: 'https://wiki.example.com/pages/98310',
+  updatedAt: '2026-12-30T10:00:00Z', // when it changed at the source
+  category: 'runbook',              // this and the rest is optional
+  entities: ['payments-api'],       // ids of catalog entities
+  teams: ['payments'],              // slugs of teams
+  tags: ['oncall'],
+}]);
+for (const f of failed) ctx.log.warn('page refused', { id: f.id, reason: f.error });
+```
+
+**Everyone who can sign in to Shoehorn can read what you write.** Shoehorn doesn't know who may open the page at its source. Leave out private spaces, and use a token that reads only what everyone may see.
+
+- A search result opens the page at its `url`. Shoehorn doesn't show the text itself.
+- The body is Markdown. Shoehorn doesn't convert HTML, so do that in your addon, or ask the API for Markdown if it has it.
+- The whole document is saved. A field you leave out is cleared.
+- An id only has to be unique within your addon, so it takes no prefix.
+- A page over a limit comes back in `failed`. It's never cut.
+- A new page can be found a few seconds after the call. Someone who repeats a search they just ran can get the answer from before for up to 30 seconds.
+- Uninstalling the addon deletes its documents, from search too.
+
+Most pages don't change between two syncs. Compare `updatedAt` before you fetch one:
+
+```typescript
+/** When each page we have last changed, by id. */
+function knownPages(): Map<string, string | null> {
+  const known = new Map<string, string | null>();
+  let after: string | undefined;
+  do {
+    const page = ctx.docs.listMine({ after, limit: LIMITS.docListMax });
+    for (const doc of page.documents) known.set(doc.id, doc.updatedAt);
+    after = page.next ?? undefined;
+  } while (after !== undefined);
+  return known;
+}
+
+const known = knownPages();
+const changed = pages.filter(page => known.get(page.id) !== new Date(page.changed).toISOString());
+```
+
+`updatedAt` comes back in UTC with milliseconds, as `toISOString()` writes it. To delete what is gone from the source, go through `listMine()` as [Remove what is gone](#remove-what-is-gone) does for entities, with the same check on an empty answer.
+
+Shoehorn before 0.8.0 has no `ctx.docs`.
+
 ### Errors
 
 From Shoehorn 0.8.0, every error a `ctx` call throws has a `code`. Compare the code. The message is for people and may change between versions.
@@ -927,7 +983,7 @@ From Shoehorn 0.8.0, every error a `ctx` call throws has a `code`. Compare the c
 |------|---------------|------------|
 | `VALIDATION` | The call is wrong: a type, a value, a size, a key | No |
 | `PERMISSION_DENIED` | Your manifest doesn't allow it, the entity belongs to another source, or whoever runs Shoehorn doesn't allow that host | No |
-| `NOT_FOUND` | What the call names isn't there, such as an entity you delete | No |
+| `NOT_FOUND` | What the call names isn't there, such as an entity or a document you delete | No |
 | `RATE_LIMITED` | The call's turn comes after this run's time limit | In the next run |
 | `UPSTREAM` | The request went out and failed: DNS, the connection, a timeout, too many redirects | It may help |
 | `RESPONSE_TOO_LARGE` | The answer came and is over 1 MB, or doesn't fit in the run's memory once it is parsed | No. Ask for less, such as a smaller page |
@@ -990,7 +1046,7 @@ A scheduled sync gets 30 seconds. From Shoehorn 0.8.0, a call over the rate limi
 | Calls | Limit |
 |-------|-------|
 | `ctx.http.request` | 120 a minute, and the first 12 go without waiting. `limits.httpPerMinute` in the manifest asks for more. |
-| `ctx.entities.*` | 1,200 a minute, and the first 200 go without waiting. `upsertMany` counts one for each entity it creates or changes, and one when nothing changed. |
+| `ctx.entities.*` and `ctx.docs.*`, together | 1,200 a minute, and the first 200 go without waiting. `upsertMany` counts one for each entity or document it creates or changes, and one when nothing changed. |
 | `ctx.state.*` | 1,200 a minute, and the first 200 go without waiting |
 | `ctx.secrets.*` | 1,200 a minute, and the first 200 go without waiting. Read a secret once in a run and keep it in a variable |
 
@@ -1060,7 +1116,7 @@ When the function answers `false`, return `{ success: true }` and let the next s
 
 #### Who sees what you import
 
-Everyone who can see the catalog sees every entity your addon writes. Shoehorn doesn't know who may see it in the other system. Say so in your addon's README, and use a token that reads only what everyone may see.
+Everyone who can see the catalog sees every entity your addon writes, and everyone who can sign in can read every document. Shoehorn doesn't know who may see it in the other system. Say so in your addon's README, and use a token that reads only what everyone may see.
 
 ### Webhooks
 
@@ -1246,6 +1302,11 @@ function handleSync(): SyncResult {
 | `EntityListResult` | Result from entity list |
 | `EntityBatchResult` | What `upsertMany` did with a batch |
 | `EntityBatchFailure` | One entity `upsertMany` didn't write |
+| `AddonDocs` | `ctx.docs` write, list and delete |
+| `AddonDocInput` | A document as `upsertMany` takes it |
+| `DocBatchResult` | What `ctx.docs.upsertMany` did with a batch |
+| `DocBatchFailure` | One document it didn't write |
+| `OwnDoc` | A document as `ctx.docs.listMine` lists it, without its text |
 | `AddonSecrets` | `ctx.secrets` read operations |
 | `AddonState` | `ctx.state` read, write and delete |
 | `AddonMetadata` | `ctx.addon` read-only metadata |
@@ -1482,6 +1543,7 @@ The mock reads your slug and your permissions from the manifest, and refuses wha
 - A URL or a method outside `permissions.network`, on every redirect too.
 - An entity Shoehorn wouldn't store: an id that doesn't start with your slug, a type addons can't write, a tag with a comma, and the rest of the rules.
 - A change to an entity that isn't yours. A seeded entity is yours when its id starts with your slug and a colon; set `own: false` on one that another writer holds.
+- A document Shoehorn wouldn't store: a missing title, a `url` people can't open, a text over 256 KB, and one more than an addon can keep.
 - An option `ctx.http.request` can't use, a secret or state key Shoehorn doesn't take, and a state value over 64 KB.
 
 What it throws carries the same [code](#errors) and the same message as in Shoehorn.
@@ -1517,8 +1579,9 @@ Shoehorn records what its real runtime answers to a set of scenarios, with real 
 | `httpRequests` | Every request that went out, redirects included. `sent` is the request as Shoehorn sends it: the method in upper case, header names in lower case, values as text |
 | `entityOps` | All `ctx.entities.*()` calls |
 | `stateOps` | All `ctx.state.*()` calls |
+| `docOps` | All `ctx.docs.*()` calls |
 
-`storedEntities()` returns the entities in the mock catalog, so a test can check what your addon wrote when its manifest doesn't have `entities:read`.
+`storedEntities()` returns the entities in the mock catalog, so a test can check what your addon wrote when its manifest doesn't have `entities:read`. `storedDocs()` returns the addon's documents with their text. Pass the ones from earlier runs as `docs`.
 
 #### Mock matchers
 
@@ -1531,7 +1594,7 @@ Shoehorn records what its real runtime answers to a set of scenarios, with real 
 #### Reset helpers
 
 - `reset()` clears the capture arrays and keeps matchers and store data.
-- `resetAll()` clears everything: captures, matchers, and the entity, config, secret and state stores.
+- `resetAll()` clears everything: captures, matchers, and the entity, document, config, secret and state stores.
 
 ---
 

@@ -1,0 +1,174 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": [
+    [
+      "delete two",
+      "threw NOT_FOUND: ctx.docs.delete: the addon has no document \"two\""
+    ],
+    [
+      "delete Two",
+      "threw NOT_FOUND: ctx.docs.delete: the addon has no document \"Two\""
+    ],
+    [
+      "delete three",
+      "threw NOT_FOUND: ctx.docs.delete: the addon has no document \"three\""
+    ],
+    [
+      "upsertMany [{ id: \"Two\", title: \"Two\", body: \"text, changed\", entities: [\"payments-api\"], url: \"https://wiki.example.com/Two\" }, { id: \"one\", title: \"Two\", body: \"text\", updatedAt: \"2026-12-30T10:00:00Z\", category: \"runbook\", url: \"https://wiki.example.com/one\" }]",
+      [
+        2,
+        0,
+        0,
+        []
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"two\", title: \"Two\", body: \"text, changed\", entities: [\"payments-api\"], url: \"https://wiki.example.com/two\" }, { id: \"one\", title: \"Two\", body: \"text\", updatedAt: \"2026-12-30T10:00:00Z\", category: \"runbook\", url: \"https://wiki.example.com/one\" }]",
+      [
+        1,
+        0,
+        1,
+        []
+      ]
+    ],
+    [
+      "listMine",
+      [
+        [
+          "Two",
+          "one",
+          "two"
+        ],
+        null
+      ]
+    ],
+    [
+      "delete two",
+      "deleted"
+    ],
+    [
+      "upsertMany [{ id: \"two\", title: \"Two\", body: \"text\", updatedAt: \"2026-12-30T10:00:00Z\", category: \"runbook\", url: \"https://wiki.example.com/two\" }, { id: \"Two\", title: \"Comma\", body: \"text\", tags: [\"\"], url: \"https://wiki.example.com/Two\" }, { id: \"two\", title: \"Two\", body: \"text\", updatedAt: \"2026-12-30T10:00:00Z\", category: \"runbook\", url: \"https://wiki.example.com/two\" }]",
+      [
+        1,
+        0,
+        0,
+        [
+          [
+            1,
+            "Two",
+            "VALIDATION"
+          ],
+          [
+            2,
+            "two",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "delete two",
+      "deleted"
+    ],
+    [
+      "upsertMany [{ id: \"three\", title: \"Two\", body: \"text\", updatedAt: \"2026-12-30T10:00:00Z\", category: \"runbook\", url: \"https://wiki.example.com/three\" }, { id: \"two\", title: \" One \", body: \"# One\", tags: [\"a\", \" a\"], url: \"https://wiki.example.com/two\" }]",
+      [
+        2,
+        0,
+        0,
+        []
+      ]
+    ],
+    [
+      "listMine",
+      [
+        [
+          "Two",
+          "one",
+          "three",
+          "two"
+        ],
+        null
+      ]
+    ],
+    [
+      "listMine",
+      [
+        [
+          "Two",
+          "one",
+          "three",
+          "two"
+        ],
+        null
+      ]
+    ],
+    [
+      "listMine after Two",
+      [
+        [
+          "one"
+        ],
+        "one"
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"three\", title: \"Comma\", body: \"text\", tags: [\"\"], url: \"https://wiki.example.com/three\" }, { id: \"two\", title: \" One \", body: \"# One\", tags: [\"a\", \" a\"], url: \"https://wiki.example.com/two\" }]",
+      [
+        0,
+        0,
+        1,
+        [
+          [
+            0,
+            "three",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "delete one",
+      "deleted"
+    ],
+    [
+      "upsertMany [{ id: \"Two\", title: \"Two\", body: \"text, changed\", entities: [\"payments-api\"], url: \"https://wiki.example.com/Two\" }, { id: \"one\", title: \"Comma\", body: \"text\", tags: [\"\"], url: \"https://wiki.example.com/one\" }]",
+      [
+        0,
+        0,
+        1,
+        [
+          [
+            1,
+            "one",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "at the end",
+      [
+        {
+          "id": "Two",
+          "title": "Two",
+          "updatedAt": null,
+          "url": "https://wiki.example.com/Two"
+        },
+        {
+          "id": "three",
+          "title": "Two",
+          "updatedAt": "2026-12-30T10:00:00.000Z",
+          "url": "https://wiki.example.com/three"
+        },
+        {
+          "id": "two",
+          "title": "One",
+          "updatedAt": null,
+          "url": "https://wiki.example.com/two"
+        }
+      ]
+    ]
+  ]
+}

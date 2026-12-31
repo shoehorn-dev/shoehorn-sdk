@@ -1,11 +1,11 @@
-import type { AddonEntityInput, EntityLink, EntityListFilter, OwnEntityPage } from '../backend/types.js';
+import type { AddonEntityInput, EntityLink, EntityListFilter } from '../backend/types.js';
 import { hostError } from './host-error.js';
 
 // What Shoehorn does with the arguments of a ctx call: they cross to the host as JSON, and the
 // host reads them with messages of its own for a wrong type (internal/addons/host_args.go in the
 // platform). A value JSON drops, such as undefined or a function, counts as not given.
 
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 /** The value as it arrives at the host: through JSON. Throws when JSON can't hold it. */
 export function viaJson(call: string, what: string, value: unknown): Json | undefined {
@@ -52,13 +52,13 @@ export function wholeNumberArg(call: string, what: string, value: Json | undefin
   return value;
 }
 
-function objectArg(call: string, what: string, value: Json | undefined): { [key: string]: Json } | undefined {
+export function objectArg(call: string, what: string, value: Json | undefined): { [key: string]: Json } | undefined {
   if (missing(value)) return undefined;
   if (typeof value !== 'object' || Array.isArray(value)) throw wrongType(call, what, 'an object', value);
   return value;
 }
 
-function textListArg(call: string, what: string, value: Json | undefined): string[] | undefined {
+export function textListArg(call: string, what: string, value: Json | undefined): string[] | undefined {
   const want = 'an array of strings';
   if (missing(value)) return undefined;
   if (!Array.isArray(value)) throw wrongType(call, what, want, value);
@@ -97,7 +97,7 @@ const FILTER_FIELDS = ['type', 'lifecycle', 'owner', 'limit', 'offset'];
 const MAX_FIELD_SHOWN = 64;
 
 /** Refuses a field nobody reads. Of several it names the first by name, as the host does. */
-function onlyFields(call: string, what: string, fields: { [key: string]: Json }, known: string[], skipped: string[] = []): void {
+export function onlyFields(call: string, what: string, fields: { [key: string]: Json }, known: string[], skipped: string[] = []): void {
   const [first] = Object.keys(fields).filter(name => !known.includes(name) && !skipped.includes(name)).sort();
   if (first === undefined) return;
   const shown = [...first].slice(0, MAX_FIELD_SHOWN).join('');
@@ -140,10 +140,11 @@ export function readFilterArg(call: string, value: unknown): EntityListFilter {
   return filter;
 }
 
-/** Which page of its own entities an addon asks for. */
-export function readOwnPageArg(call: string, value: unknown): OwnEntityPage {
+/** Which page of its own entities, or documents, an addon asks for. */
+export function readOwnPageArg(call: string, value: unknown): { after?: string; limit?: number } {
   const page = objectArg(call, 'the page', viaJson(call, 'the page', value ? value : {})) ?? {};
   const read = { after: textArg(call, 'after', page.after), limit: wholeNumberArg(call, 'limit', page.limit) };
+  if (read.after.includes('\u0000')) throw hostError('VALIDATION', `${call}: after can't hold control characters`);
   onlyFields(call, 'the page', page, OWN_PAGE_FIELDS);
   return read;
 }

@@ -1,0 +1,106 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "body": "written",
+    "bodyInBytes": "written",
+    "category": "written",
+    "emptyBody": "written",
+    "http": "written",
+    "id": "written",
+    "idOfAnotherScript": "written",
+    "lengths": [
+      [
+        255,
+        1,
+        26,
+        null
+      ],
+      [
+        "body",
+        1,
+        26,
+        null
+      ],
+      [
+        "bytes",
+        1,
+        26,
+        null
+      ],
+      [
+        "capitals",
+        1,
+        26,
+        null
+      ],
+      [
+        "category",
+        1,
+        26,
+        null
+      ],
+      [
+        "empty",
+        1,
+        26,
+        null
+      ],
+      [
+        "first",
+        1,
+        26,
+        "1970-01-01T00:00:00.000Z"
+      ],
+      [
+        "http",
+        1,
+        25,
+        null
+      ],
+      [
+        "names",
+        1,
+        26,
+        null
+      ],
+      [
+        "offset",
+        1,
+        26,
+        "2026-12-30T08:00:00.123Z"
+      ],
+      [
+        "port",
+        1,
+        37,
+        null
+      ],
+      [
+        "title",
+        255,
+        26,
+        null
+      ],
+      [
+        "url",
+        1,
+        2048,
+        null
+      ],
+      [
+        255,
+        1,
+        26,
+        null
+      ]
+    ],
+    "names": "written",
+    "port": "written",
+    "schemeInCapitals": "written",
+    "title": "written",
+    "updatedAtFirst": "written",
+    "updatedAtOffset": "written",
+    "url": "written"
+  }
+}

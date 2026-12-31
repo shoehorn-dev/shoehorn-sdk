@@ -10,6 +10,11 @@
     "config": [
       "get"
     ],
+    "docs": [
+      "delete",
+      "listMine",
+      "upsertMany"
+    ],
     "entities": [
       "delete",
       "get",

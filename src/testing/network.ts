@@ -53,6 +53,23 @@ function readUrl(raw: string): Target {
   };
 }
 
+// What a host is written with, as Go reads one: an IPv6 address in brackets, or a name.
+const HOST = /^(?:\[[0-9a-f:.]+\]|(?:[a-z0-9\-_.~!$&'()*+,;=<>"\u0080-\u{10ffff}]|%25|%[89a-f][0-9a-f])+)$/u;
+const BAD_ESCAPE = /%(?![0-9A-Fa-f]{2})/;
+
+/**
+ * A link to a web page, as Shoehorn reads the `url` of a document: whether it names a user, `null`
+ * when it isn't a web address, and `'bad escape'` when a `%` in it doesn't start one.
+ */
+export function readPageLink(raw: string): { hasUser: boolean; link: string } | 'bad escape' | null {
+  const url = readUrl(raw);
+  const hash = raw.indexOf('#');
+  const badHost = url.host.includes('%') && !HOST.test(url.host);
+  if (badHost || BAD_ESCAPE.test(url.path) || (hash !== -1 && BAD_ESCAPE.test(raw.slice(hash)))) return 'bad escape';
+  if ((url.scheme !== 'https' && url.scheme !== 'http') || !HOST.test(url.host)) return null;
+  return { hasUser: url.hasUser, link: url.scheme + raw.slice(url.scheme.length) };
+}
+
 /** Why Shoehorn can't read a URL, or `null` when it can. */
 function unreadable(raw: string): string | null {
   const url = raw.split('#', 1)[0];

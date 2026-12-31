@@ -1,0 +1,101 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "afterAnIdThatIsGone": {
+      "ids": [
+        "ab",
+        "b",
+        "é"
+      ],
+      "next": null
+    },
+    "afterNumber": "VALIDATION: ctx.docs.listMine: after has to be a string, got number",
+    "afterTheLast": {
+      "ids": [],
+      "next": null
+    },
+    "afterZero": "VALIDATION: ctx.docs.listMine: after can't hold control characters",
+    "before": {
+      "ids": [],
+      "next": null
+    },
+    "emptyPage": {
+      "ids": [
+        "B:1",
+        "a-c",
+        "ab",
+        "b",
+        "é"
+      ],
+      "next": null
+    },
+    "exactlyOnePage": {
+      "ids": [
+        "B:1",
+        "a-c",
+        "ab",
+        "b",
+        "é"
+      ],
+      "next": null
+    },
+    "keys": [
+      "documents",
+      "next"
+    ],
+    "limitFraction": "VALIDATION: ctx.docs.listMine: limit has to be a whole number, got 1.5",
+    "limitZero": {
+      "ids": [
+        "B:1",
+        "a-c",
+        "ab",
+        "b",
+        "é"
+      ],
+      "next": null
+    },
+    "offset": "VALIDATION: ctx.docs.listMine: the page has no field \"offset\". It takes after and limit",
+    "text": "VALIDATION: ctx.docs.listMine: the page has to be an object, got string",
+    "walked": [
+      "B:1",
+      "a-c",
+      "a1",
+      "ab",
+      "b",
+      "é"
+    ],
+    "whole": [
+      {
+        "id": "B:1",
+        "title": "Title 5",
+        "updatedAt": "2026-12-30T10:00:04.000Z",
+        "url": "https://wiki.example.com/4"
+      },
+      {
+        "id": "a-c",
+        "title": "Title 8",
+        "updatedAt": null,
+        "url": "https://wiki.example.com/1"
+      },
+      {
+        "id": "ab",
+        "title": "Title 6",
+        "updatedAt": null,
+        "url": "https://wiki.example.com/3"
+      },
+      {
+        "id": "b",
+        "title": "Title 9",
+        "updatedAt": "2026-12-30T10:00:00.000Z",
+        "url": "https://wiki.example.com/0"
+      },
+      {
+        "id": "é",
+        "title": "Title 4",
+        "updatedAt": null,
+        "url": "https://wiki.example.com/5"
+      }
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "aMillion": [
+      100,
+      "099"
+    ],
+    "ninetyNine": [
+      99,
+      "098"
+    ],
+    "noLimit": [
+      50,
+      "049"
+    ],
+    "oneHundred": [
+      100,
+      "099"
+    ],
+    "oneHundredAndOne": [
+      100,
+      "099"
+    ],
+    "theRest": [
+      1,
+      null
+    ]
+  }
+}

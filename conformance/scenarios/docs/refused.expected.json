@@ -1,0 +1,206 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "blankTitle": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: a document needs a title"
+    ],
+    "bodyTooLong": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: body is 262145 bytes, and 262144 is the most"
+    ],
+    "bodyTooLongInBytes": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: body is 262146 bytes, and 262144 is the most"
+    ],
+    "bodyWithAZero": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: a document can't hold the character U+0000"
+    ],
+    "categoryReserved": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: category \"_other\" can only hold letters a to z, digits, dots, slashes, hyphens and underscores, can't start with an underscore, and has at most 64 characters"
+    ],
+    "categoryTooLong": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: category \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[truncated]\" can only hold letters a to z, digits, dots, slashes, hyphens and underscores, can't start with an underscore, and has at most 64 characters"
+    ],
+    "categoryWithADottedI": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: category \"İnfra\" can only hold letters a to z, digits, dots, slashes, hyphens and underscores, can't start with an underscore, and has at most 64 characters"
+    ],
+    "categoryWithAKelvinSign": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: category \"Kubernetes\" can only hold letters a to z, digits, dots, slashes, hyphens and underscores, can't start with an underscore, and has at most 64 characters"
+    ],
+    "categoryWithASpace": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: category \"run book\" can only hold letters a to z, digits, dots, slashes, hyphens and underscores, can't start with an underscore, and has at most 64 characters"
+    ],
+    "emptyId": [
+      0,
+      "",
+      "VALIDATION: ctx.docs.upsertMany: a document needs an id"
+    ],
+    "emptyUrl": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: a document needs the url of its page"
+    ],
+    "entitiesTooMany": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: entities has at most 50"
+    ],
+    "entityField": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: a document has no field \"serviceId\". It takes id, title, body, url, updatedAt, category, entities, teams and tags"
+    ],
+    "idTooLong": [
+      0,
+      256,
+      "VALIDATION: ctx.docs.upsertMany: id has at most 255 characters"
+    ],
+    "idWithALineBreak": [
+      0,
+      "a\nb",
+      "VALIDATION: ctx.docs.upsertMany: id can't hold control characters"
+    ],
+    "noBody": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: a document needs a body. An empty one is \"\""
+    ],
+    "noId": [
+      0,
+      "",
+      "VALIDATION: ctx.docs.upsertMany: a document needs an id"
+    ],
+    "noTitle": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: a document needs a title"
+    ],
+    "noUrl": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: a document needs the url of its page"
+    ],
+    "nullBody": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: a document needs a body. An empty one is \"\""
+    ],
+    "tagTooLong": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: tags has at most 255 characters each"
+    ],
+    "tagWithALineBreak": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: tags can't hold control characters"
+    ],
+    "teamsEmptyName": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: teams can't hold an empty one"
+    ],
+    "titleTooLong": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: title has at most 255 characters"
+    ],
+    "titleWithAZero": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: a document can't hold the character U+0000"
+    ],
+    "twoReasons": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: a document needs a title"
+    ],
+    "unknownField": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: a document has no field \"content\". It takes id, title, body, url, updatedAt, category, entities, teams and tags"
+    ],
+    "updatedAtADate": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: updatedAt has to be a time such as 2026-12-30T10:00:00Z, which new Date(value).toISOString() writes. Got \"2026-12-30\""
+    ],
+    "updatedAtNoSuchDay": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: updatedAt has to be a time such as 2026-12-30T10:00:00Z, which new Date(value).toISOString() writes. Got \"2026-02-30T10:00:00Z\""
+    ],
+    "updatedAtNoZone": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: updatedAt has to be a time such as 2026-12-30T10:00:00Z, which new Date(value).toISOString() writes. Got \"2026-12-30T10:00:00\""
+    ],
+    "updatedAtText": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: updatedAt has to be a time such as 2026-12-30T10:00:00Z, which new Date(value).toISOString() writes. Got \"yesterday\""
+    ],
+    "updatedAtTooEarly": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: updatedAt has to be a time such as 2026-12-30T10:00:00Z, which new Date(value).toISOString() writes. Got \"1969-12-31T23:59:59Z\""
+    ],
+    "urlOfAnotherKind": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: url has to start with https:// or http:// and a host"
+    ],
+    "urlTooLong": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: url has at most 2048 characters"
+    ],
+    "urlWithAPassword": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: url can't carry a user name or password"
+    ],
+    "urlWithAScript": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: url has to start with https:// or http:// and a host"
+    ],
+    "urlWithAUser": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: url can't carry a user name or password"
+    ],
+    "urlWithOnlyAPath": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: url has to start with https:// or http:// and a host"
+    ],
+    "urlWithoutAHost": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: url has to start with https:// or http:// and a host"
+    ],
+    "urlWithoutAScheme": [
+      0,
+      "1",
+      "VALIDATION: ctx.docs.upsertMany: url has to start with https:// or http:// and a host"
+    ]
+  }
+}

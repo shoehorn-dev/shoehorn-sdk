@@ -34,7 +34,7 @@ Read these files in the SDK's folder. They are what the installed version does.
 ## The manifest decides what works
 
 - `ctx.http.request` reaches only the URLs and methods in `addon.permissions.network`, over HTTPS. A redirect has to be allowed too.
-- `ctx.entities` needs `entities:read` or `entities:write` in `addon.permissions.shoehorn`, and `ctx.secrets` needs `secrets:read`.
+- `ctx.entities` needs `entities:read` or `entities:write` in `addon.permissions.shoehorn`, `ctx.docs` needs `docs:write`, and `ctx.secrets` needs `secrets:read`.
 - The `owner` you write on an entity makes a team its owner only with `entities:own` in `addon.permissions.shoehorn`, and only when it is the slug of a team that exists. Otherwise it is a label.
 - A setting an admin fills in is declared in `addon.config`. `ctx.config.get(key)` reads it as text. A credential is declared there with `"type": "secret"` and the `hosts` it is for, and sent with `secretHeaders: { Authorization: { secret: key, prefix: 'Bearer ' } }` in `ctx.http.request`. Code can't read a secret that has `hosts` or `webhook`. Leave `hosts` out only when the value has to go somewhere other than a header; then read it with `ctx.secrets.get(key)`.
 - When code needs a new permission, change the manifest in the same change. Publishing a version that adds permissions asks the publisher to accept them.
@@ -48,6 +48,15 @@ Read these files in the SDK's folder. They are what the installed version does.
 - A field Shoehorn doesn't know throws `VALIDATION`, on an entity and on a filter. In `upsertMany` it doesn't throw: that entity comes back in `failed`.
 - `listMine({ after, limit })` returns what this addon wrote, in the order of the ids. `next` is the `after` of the next page. Use it to find what is gone from the source.
 - Never delete because the source answered with an empty list. A token that lost its access often gets a `200` and no items. Return `{ success: false, message }` and delete nothing. It can happen on a later page too, where it looks like the last one: Jira Cloud does this. Before you delete, make the requests that fail without access: `GET /rest/api/3/myself` for the token and `GET /rest/api/3/project/PROJ` for the project. The project alone isn't enough, because a public one answers without a valid token.
+
+## Documents
+
+- `ctx.docs.upsertMany` writes pages from another system, such as a wiki or runbooks, so people find them in search and agents read them. Everyone who can sign in can read them: never write a page only some people may see at its source.
+- `body` is Markdown. Convert HTML in the addon, with code that needs no DOM. `url` is where people read the page, and a search result opens it.
+- An `id` is the page's own id at the source, without a prefix. The whole document is saved, so a field you leave out is cleared.
+- A batch holds up to `LIMITS.docBatch` documents and `LIMITS.docBatchBytes` of text, and the names in `entities`, `teams` and `tags` count as text. More than that throws, and nothing is written. One document that is wrong or too large comes back in `failed`, and the others are written.
+- `listMine` returns `id`, `title`, `url` and `updatedAt`, and never the text. Compare `updatedAt` to skip a page before you fetch it, and `id` to find what is gone. Compare it with `new Date(value).toISOString()`: Shoehorn answers in UTC with milliseconds.
+- Never delete because the source answered with an empty list. It is the same trap as with entities.
 
 ## Syncs
 
@@ -83,7 +92,7 @@ A status the other side answers with, such as 404 or 500, is not an error: `requ
 
 ## Tests
 
-`createMockCtx({ manifest })` from `@shoehorn-dev/addon-sdk/testing` gives a `ctx` that applies the project's own manifest and answers as Shoehorn does. Assign it to `globalThis.ctx`, call the handler, and assert on what it returned and on `logs`, `httpRequests`, `entityOps` and `stateOps`. `mockHttpResponse()` says what a request gets. A request nothing answers throws, so a test can't pass on a made-up response.
+`createMockCtx({ manifest })` from `@shoehorn-dev/addon-sdk/testing` gives a `ctx` that applies the project's own manifest and answers as Shoehorn does. Assign it to `globalThis.ctx`, call the handler, and assert on what it returned and on `logs`, `httpRequests`, `entityOps`, `docOps` and `stateOps`. `storedEntities()` and `storedDocs()` return what Shoehorn would hold. `mockHttpResponse()` says what a request gets. A request nothing answers throws, so a test can't pass on a made-up response.
 
 The mock holds a test to the sizes and counts in `LIMITS`. It doesn't reproduce time, memory, a call that waits for its turn, or a webhook that changes state in the middle of a sync. A variable at the top of the file keeps its value between calls in a test, and never does in Shoehorn.
 

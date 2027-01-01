@@ -1263,7 +1263,7 @@ If npm says no version matches right after a release, check your own `min-releas
 
 The command adds the SDK to `package.json` and JSR's registry to `.npmrc`. Then name `globals.d.ts` in `tsconfig.json`, as in [step 4](#4-create-tsconfigjson).
 
-Until 0.8.0 is out there are only previews, and `^0.8.0` doesn't match them. Name the version to try one: `@shoehorn-dev/addon-sdk@0.8.0-preview.2`. A preview can change before 0.8.0.
+Until 0.8.0 is out there are only previews, and `^0.8.0` doesn't match them. Name the version to try one: `@shoehorn-dev/addon-sdk@0.8.0-preview.3`. A preview can change before 0.8.0.
 
 Below 1.0, `^` stays within one minor, which keeps you on the SDK for Shoehorn 0.8.
 

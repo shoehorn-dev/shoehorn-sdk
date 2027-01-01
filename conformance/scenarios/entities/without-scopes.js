@@ -12,6 +12,7 @@ function scenario() {
   return {
     get: attempt(function () { ctx.entities.get("payments-api"); }),
     list: attempt(function () { ctx.entities.list(); }),
+    listMine: attempt(function () { ctx.entities.listMine(); }),
     upsert: attempt(function () { ctx.entities.upsert(item); }),
     upsertMany: attempt(function () { ctx.entities.upsertMany([item]); }),
     remove: attempt(function () { ctx.entities.delete(item.serviceId); })

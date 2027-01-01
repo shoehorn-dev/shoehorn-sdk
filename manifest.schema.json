@@ -216,6 +216,7 @@
               "items": {
                 "type": "string",
                 "enum": [
+                  "docs:write",
                   "entities:admin",
                   "entities:own",
                   "entities:read",
@@ -224,7 +225,7 @@
                   "secrets:read"
                 ]
               },
-              "description": "What the addon may do in Shoehorn itself: read or write catalog entities, read its secrets."
+              "description": "What the addon may do in Shoehorn itself: read or write catalog entities, write documents that everyone who can sign in can read, read its secrets."
             }
           },
           "description": "What the addon may reach. Anything that isn't listed is refused.",
@@ -459,7 +460,7 @@
             },
             "routeSeconds": {
               "type": "integer",
-              "description": "Seconds one route or webhook call may take. 5 when you leave it out.",
+              "description": "Seconds one route call, webhook call or read may take. 5 when you leave it out.",
               "minimum": 1,
               "maximum": 30
             },
@@ -472,6 +473,56 @@
           },
           "description": "More than the defaults, if the addon needs it. Whoever runs Shoehorn sets the most an addon gets.",
           "additionalProperties": false
+        },
+        "reads": {
+          "type": "object",
+          "description": "Questions your handleRead answers, for AI agents, scripts and the CLI. Each key is a question's name: lowercase letters, digits and hyphens. While it answers one, your code can only read. An admin sees the names before they install the addon.",
+          "maxProperties": 20,
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string",
+                "description": "What the answer holds, such as: Open issues of a Jira project, oldest first. An agent picks a question by this.",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "params": {
+                "type": "object",
+                "description": "What can be asked for. Every value is text, up to 1 KB. Shoehorn refuses a parameter that isn't listed.",
+                "maxProperties": 10,
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "description": {
+                      "type": "string",
+                      "description": "What to fill in, such as: Jira project key, for example PAY.",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "required": {
+                      "type": "boolean",
+                      "description": "Whether it has to be there. Shoehorn checks it before your code runs."
+                    }
+                  },
+                  "required": [
+                    "description"
+                  ],
+                  "additionalProperties": false
+                },
+                "propertyNames": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+                }
+              }
+            },
+            "required": [
+              "description"
+            ],
+            "additionalProperties": false
+          },
+          "propertyNames": {
+            "pattern": "^[a-z](?:[a-z0-9-]{0,62}[a-z0-9])?$"
+          }
         }
       },
       "description": "What the addon may reach and when its code runs.",

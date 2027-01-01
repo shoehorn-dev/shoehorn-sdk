@@ -1,0 +1,236 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": [
+    [
+      "upsertMany [{ id: \"two\", title: \"\", body: \"text\", url: \"https://wiki.example.com/two\" }, { id: \"Two\", title: \" One \", body: \"# One\", tags: [\"a\", \" a\"], url: \"https://wiki.example.com/Two\" }]",
+      [
+        1,
+        0,
+        0,
+        [
+          [
+            0,
+            "two",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"one\", title: \"Comma\", body: \"text\", tags: [\"\"], url: \"https://wiki.example.com/one\" }, { id: \"Two\", title: \" One \", body: \"# One\", tags: [\"a\", \" a\"], url: \"https://wiki.example.com/Two\" }, { id: \"one\", title: \"Comma\", body: \"text\", tags: [\"\"], url: \"https://wiki.example.com/one\" }]",
+      [
+        0,
+        0,
+        1,
+        [
+          [
+            0,
+            "one",
+            "VALIDATION"
+          ],
+          [
+            2,
+            "one",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"one\", title: \"Two\", body: \"text\", updatedAt: \"2026-12-30T12:00:00+02:00\", category: \"RunBook\", url: \"https://wiki.example.com/one\" }, { id: \"three\", title: \"\", body: \"text\", url: \"https://wiki.example.com/three\" }]",
+      [
+        1,
+        0,
+        0,
+        [
+          [
+            1,
+            "three",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "delete one",
+      "deleted"
+    ],
+    [
+      "upsertMany [{ id: \"three\", title: \"\", body: \"text\", url: \"https://wiki.example.com/three\" }, { id: \"one\", title: \"One\", body: \"# One\", tags: [\"a\"], url: \"https://wiki.example.com/one\" }]",
+      [
+        1,
+        0,
+        0,
+        [
+          [
+            0,
+            "three",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"one\", title: \" One \", body: \"# One\", tags: [\"a\", \" a\"], url: \"https://wiki.example.com/one\" }, { id: \"two\", title: \"One\", body: \"# One\", tags: [\"a\"], url: \"https://wiki.example.com/two\" }, { id: \"one\", title: \" One \", body: \"# One\", tags: [\"a\", \" a\"], url: \"https://wiki.example.com/one\" }]",
+      [
+        1,
+        0,
+        1,
+        [
+          [
+            2,
+            "one",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "listMine",
+      [
+        [
+          "Two",
+          "one",
+          "two"
+        ],
+        null
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"two\", title: \" One \", body: \"# One\", tags: [\"a\", \" a\"], url: \"https://wiki.example.com/two\" }, { id: \"Two\", title: \"\", body: \"text\", url: \"https://wiki.example.com/Two\" }]",
+      [
+        0,
+        0,
+        1,
+        [
+          [
+            1,
+            "Two",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"Two\", title: \" One \", body: \"# One\", tags: [\"a\", \" a\"], url: \"https://wiki.example.com/Two\" }, { id: \"one\", title: \" One \", body: \"# One\", tags: [\"a\", \" a\"], url: \"https://wiki.example.com/one\" }, { id: \"Two\", title: \" One \", body: \"# One\", tags: [\"a\", \" a\"], url: \"https://wiki.example.com/Two\" }]",
+      [
+        0,
+        0,
+        2,
+        [
+          [
+            2,
+            "Two",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "delete Two",
+      "deleted"
+    ],
+    [
+      "upsertMany [{ id: \"two\", title: \"One\", body: \"# One\", tags: [\"a\"], url: \"https://wiki.example.com/two\" }, { id: \"Two\", title: \"Two\", body: \"text\", updatedAt: \"2026-12-30T12:00:00+02:00\", category: \"RunBook\", url: \"https://wiki.example.com/Two\" }]",
+      [
+        1,
+        0,
+        1,
+        []
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"one\", title: \"Two\", body: \"text, changed\", entities: [\"payments-api\"], url: \"https://wiki.example.com/one\" }, { id: \"Two\", title: \"Two\", body: \"text, changed\", entities: [\"payments-api\"], url: \"https://wiki.example.com/Two\" }, { id: \"one\", title: \"Two\", body: \"text, changed\", entities: [\"payments-api\"], url: \"https://wiki.example.com/one\" }]",
+      [
+        0,
+        2,
+        0,
+        [
+          [
+            2,
+            "one",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"two\", title: \"Comma\", body: \"text\", tags: [\"\"], url: \"https://wiki.example.com/two\" }, { id: \"three\", title: \"One\", body: \"# One\", tags: [\"a\"], url: \"https://wiki.example.com/three\" }]",
+      [
+        1,
+        0,
+        0,
+        [
+          [
+            0,
+            "two",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"three\", title: \"One\", body: \"# One\", tags: [\"a\"], url: \"https://wiki.example.com/three\" }, { id: \"Two\", title: \"One\", body: \"# One\", tags: [\"a\"], url: \"https://wiki.example.com/Two\" }]",
+      [
+        0,
+        1,
+        1,
+        []
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"two\", title: \"One\", body: \"# One\", tags: [\"a\"], url: \"https://wiki.example.com/two\" }, { id: \"Two\", title: \"Comma\", body: \"text\", tags: [\"\"], url: \"https://wiki.example.com/Two\" }]",
+      [
+        0,
+        0,
+        1,
+        [
+          [
+            1,
+            "Two",
+            "VALIDATION"
+          ]
+        ]
+      ]
+    ],
+    [
+      "upsertMany [{ id: \"Two\", title: \" One \", body: \"# One\", tags: [\"a\", \" a\"], url: \"https://wiki.example.com/Two\" }, { id: \"three\", title: \"Two\", body: \"text\", updatedAt: \"2026-12-30T12:00:00+02:00\", category: \"RunBook\", url: \"https://wiki.example.com/three\" }]",
+      [
+        0,
+        1,
+        1,
+        []
+      ]
+    ],
+    [
+      "at the end",
+      [
+        {
+          "id": "Two",
+          "title": "One",
+          "updatedAt": null,
+          "url": "https://wiki.example.com/Two"
+        },
+        {
+          "id": "one",
+          "title": "Two",
+          "updatedAt": null,
+          "url": "https://wiki.example.com/one"
+        },
+        {
+          "id": "three",
+          "title": "Two",
+          "updatedAt": "2026-12-30T10:00:00.000Z",
+          "url": "https://wiki.example.com/three"
+        },
+        {
+          "id": "two",
+          "title": "One",
+          "updatedAt": null,
+          "url": "https://wiki.example.com/two"
+        }
+      ]
+    ]
+  ]
+}

@@ -5,7 +5,7 @@ import { hostError } from './host-error.js';
 // host reads them with messages of its own for a wrong type (internal/addons/host_args.go in the
 // platform). A value JSON drops, such as undefined or a function, counts as not given.
 
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 /** The value as it arrives at the host: through JSON. Throws when JSON can't hold it. */
 export function viaJson(call: string, what: string, value: unknown): Json | undefined {
@@ -52,13 +52,13 @@ export function wholeNumberArg(call: string, what: string, value: Json | undefin
   return value;
 }
 
-function objectArg(call: string, what: string, value: Json | undefined): { [key: string]: Json } | undefined {
+export function objectArg(call: string, what: string, value: Json | undefined): { [key: string]: Json } | undefined {
   if (missing(value)) return undefined;
   if (typeof value !== 'object' || Array.isArray(value)) throw wrongType(call, what, 'an object', value);
   return value;
 }
 
-function textListArg(call: string, what: string, value: Json | undefined): string[] | undefined {
+export function textListArg(call: string, what: string, value: Json | undefined): string[] | undefined {
   const want = 'an array of strings';
   if (missing(value)) return undefined;
   if (!Array.isArray(value)) throw wrongType(call, what, want, value);
@@ -80,12 +80,30 @@ function linksArg(call: string, value: Json | undefined): EntityLink[] | undefin
     };
     const icon = textArg(call, "a link's icon", item.icon);
     if (icon !== '') link.icon = icon;
+    onlyFields(call, 'a link', item, LINK_FIELDS);
     return link;
   });
 }
 
 /** The fields of an entity whose types the host checks, in its order. */
 const ENTITY_TEXT_FIELDS = ['serviceId', 'name', 'type', 'tier', 'lifecycle', 'description', 'owner'] as const;
+const ENTITY_FIELDS = [...ENTITY_TEXT_FIELDS, 'tags', 'links'];
+const ENTITY_SET_BY_THE_HOST = ['createdAt', 'updatedAt'];
+const LINK_FIELDS = ['name', 'url', 'icon'];
+const OWN_PAGE_FIELDS = ['after', 'limit'];
+const FILTER_FIELDS = ['type', 'lifecycle', 'owner', 'limit', 'offset'];
+
+/** How much of an unknown field's name a message shows, in characters. */
+const MAX_FIELD_SHOWN = 64;
+
+/** Refuses a field nobody reads. Of several it names the first by name, as the host does. */
+export function onlyFields(call: string, what: string, fields: { [key: string]: Json }, known: string[], skipped: string[] = []): void {
+  const [first] = Object.keys(fields).filter(name => !known.includes(name) && !skipped.includes(name)).sort();
+  if (first === undefined) return;
+  const shown = [...first].slice(0, MAX_FIELD_SHOWN).join('');
+  const takes = `${known.slice(0, -1).join(', ')} and ${known.at(-1)!}`;
+  throw hostError('VALIDATION', `${call}: ${what} has no field "${shown}". It takes ${takes}`);
+}
 
 /**
  * The entity an addon wants written, as the host reads it. Its timestamps are Shoehorn's to set
@@ -102,6 +120,7 @@ export function readEntityArg(call: string, value: unknown, partial?: { serviceI
   if (tags !== undefined) entity.tags = tags;
   const links = linksArg(call, fields.links);
   if (links !== undefined) entity.links = links;
+  onlyFields(call, 'an entity', fields, ENTITY_FIELDS, ENTITY_SET_BY_THE_HOST);
   return entity as unknown as AddonEntityInput;
 }
 
@@ -110,13 +129,24 @@ export function readFilterArg(call: string, value: unknown): EntityListFilter {
   // The wrapper sends `filter || {}`, so only what JavaScript takes for false is the default.
   const sent = viaJson(call, 'the filter', value ? value : {});
   const fields = objectArg(call, 'the filter', sent) ?? {};
-  return {
+  const filter = {
     type: textArg(call, 'type', fields.type),
     lifecycle: textArg(call, 'lifecycle', fields.lifecycle),
     owner: textArg(call, 'owner', fields.owner),
     limit: wholeNumberArg(call, 'limit', fields.limit),
     offset: wholeNumberArg(call, 'offset', fields.offset),
   };
+  onlyFields(call, 'the filter', fields, FILTER_FIELDS);
+  return filter;
+}
+
+/** Which page of its own entities, or documents, an addon asks for. */
+export function readOwnPageArg(call: string, value: unknown): { after?: string; limit?: number } {
+  const page = objectArg(call, 'the page', viaJson(call, 'the page', value ? value : {})) ?? {};
+  const read = { after: textArg(call, 'after', page.after), limit: wholeNumberArg(call, 'limit', page.limit) };
+  if (read.after.includes('\u0000')) throw hostError('VALIDATION', `${call}: after can't hold control characters`);
+  onlyFields(call, 'the page', page, OWN_PAGE_FIELDS);
+  return read;
 }
 
 /** An id or a key: a string argument that crosses as JSON. */

@@ -1,0 +1,10 @@
+{
+  "logs": [
+    [
+      "warn",
+      "about to fail"
+    ]
+  ],
+  "requests": [],
+  "threw": "no code: no answer for health"
+}

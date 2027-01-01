@@ -14,7 +14,6 @@ function scenario() {
     production: ids({ lifecycle: "production" }, true),
     productionServices: ids({ type: "service", lifecycle: "production" }, true),
     noMatch: ids({ type: "api" }, true),
-    typeInCapitals: ids({ type: "Service" }, true),
-    filtersShoehornDoesNotKnow: ids({ search: "Payments", name: "Mine" }, true)
+    typeInCapitals: ids({ type: "Service" }, true)
   };
 }

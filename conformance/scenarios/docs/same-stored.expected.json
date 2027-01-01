@@ -1,0 +1,74 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": [
+    [
+      "the first time",
+      "created"
+    ],
+    [
+      "the same",
+      "unchanged"
+    ],
+    [
+      "blanks around the title",
+      "unchanged"
+    ],
+    [
+      "blanks around names",
+      "unchanged"
+    ],
+    [
+      "a name twice",
+      "unchanged"
+    ],
+    [
+      "category in capitals",
+      "unchanged"
+    ],
+    [
+      "the time in another zone",
+      "unchanged"
+    ],
+    [
+      "names in another order",
+      "updated"
+    ],
+    [
+      "back again",
+      "updated"
+    ],
+    [
+      "another time",
+      "updated"
+    ],
+    [
+      "no time",
+      "updated"
+    ],
+    [
+      "no time, as null",
+      "unchanged"
+    ],
+    [
+      "no names",
+      "updated"
+    ],
+    [
+      "no category",
+      "updated"
+    ],
+    [
+      "another link",
+      "updated"
+    ],
+    [
+      "another title",
+      "updated"
+    ],
+    [
+      "a blank at the end of the text",
+      "updated"
+    ]
+  ]
+}

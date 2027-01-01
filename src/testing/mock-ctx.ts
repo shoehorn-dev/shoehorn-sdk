@@ -23,24 +23,31 @@
  * @module
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type {
   AddonContext,
+  AddonDocInput,
   AddonEntity,
   AddonEntityInput,
   EntityBatchResult,
   EntityListFilter,
+  OwnEntityPage,
   HttpRequestOptions,
   HttpResponse,
+  ReadRequest,
 } from '../backend/types.js';
 import { checkEntity, sameFields, visibleFields, type EntityFields } from './entity-rules.js';
 import type { AddonError } from '../backend/errors.js';
 import { LIMITS } from '../backend/limits.js';
-import { readEntityArg, readFilterArg, readTextArg, viaJson } from './arg-types.js';
+import { readEntityArg, readFilterArg, readOwnPageArg, readTextArg, viaJson } from './arg-types.js';
 import { hostError } from './host-error.js';
 import { checkHeaders, fillSecretHeaders, readHttpRequest } from './http-options.js';
 import { readManifest } from './manifest-rules.js';
+import { type CapturedDocOp, mockDocs } from './mock-docs.js';
 import { checkRedirect, checkRequest, goesTo, hostNames, staysWithHost, type NetworkGrant } from './network.js';
+import { checkQuestion, readAnswer } from './reads.js';
 import { needsNewerShoehorn, SHOEHORN_VERSION, validMinimum } from './shoehorn-version.js';
+import { byCharacter, byteLength, cutText } from './text.js';
 
 // ---------------------------------------------------------------------------
 // Captured operation types
@@ -109,12 +116,13 @@ export interface CapturedHttpRequest {
  * The {@link args} value varies by operation:
  * - `get` / `delete` — the entity `serviceId` string.
  * - `list` — the {@link EntityListFilter} (or `undefined` if none).
+ * - `listMine` — the {@link OwnEntityPage} (or `undefined` if none).
  * - `upsert` — the entity object (without `createdAt` / `updatedAt`).
  * - `upsertMany` — the array of entities.
  */
 export interface CapturedEntityOp {
   /** The type of entity operation performed. */
-  op: 'get' | 'list' | 'upsert' | 'upsertMany' | 'delete';
+  op: 'get' | 'list' | 'listMine' | 'upsert' | 'upsertMany' | 'delete';
   /** The arguments passed to the operation (shape depends on {@link op}). */
   args: unknown;
 }
@@ -150,12 +158,6 @@ const STAY_WITH_HOST = ['authorization', 'www-authenticate', 'cookie', 'cookie2'
 /** Request headers that go when a redirect drops the body. */
 const BODY_HEADERS = ['content-encoding', 'content-language', 'content-location', 'content-type'];
 
-const utf8 = new TextEncoder();
-
-function byteLength(value: string): number {
-  return utf8.encode(value).length;
-}
-
 /** What Shoehorn logs in place of a message that String() throws on, such as an object without a prototype. */
 const UNSHOWN_MESSAGE = "[a message that can't be shown as text]";
 
@@ -171,24 +173,9 @@ function logText(value: unknown): string {
   return cutText(text, LIMITS.logMessageBytes);
 }
 
-// Text of at most limit bytes, cut between characters and marked when it was cut.
-function cutText(text: string, limit: number): string {
-  const bytes = utf8.encode(text);
-  if (bytes.length <= limit) return text;
-  let cut = limit;
-  while (cut > 0 && (bytes[cut] & 0xc0) === 0x80) cut -= 1;
-  return `${new TextDecoder().decode(bytes.subarray(0, cut))}...[truncated]`;
-}
-
-// Names in the order Shoehorn takes them: by their UTF-8 bytes, which is the order of their
-// characters and not that of JavaScript's own sort.
-function byCharacter(a: string, b: string): number {
-  const x = Array.from(a, c => c.codePointAt(0) ?? 0);
-  const y = Array.from(b, c => c.codePointAt(0) ?? 0);
-  for (let i = 0; i < x.length && i < y.length; i += 1) {
-    if (x[i] !== y[i]) return x[i] - y[i];
-  }
-  return x.length - y.length;
+/** How many entities a page has when the addon asked for `asked`. */
+function pageSize(asked: number | undefined): number {
+  return Math.min(asked !== undefined && asked > 0 ? asked : LIMITS.entityListDefault, LIMITS.entityListMax);
 }
 
 // What a line keeps of the fields it was given, as Shoehorn keeps them in the addon's log: as
@@ -304,6 +291,8 @@ export interface MockCtxOptions {
    * owned by the team its `owner` names; any other owner is a label. Defaults to no teams.
    */
   teams?: string[];
+  /** The documents the addon wrote in earlier runs. Defaults to none. */
+  docs?: AddonDocInput[];
   /** What `ctx.state` holds from earlier runs. Defaults to `{}`. */
   state?: Record<string, unknown>;
   /**
@@ -335,12 +324,19 @@ export interface MockCtxResult {
   entityOps: CapturedEntityOp[];
   /** All `ctx.state` operations captured in order. Cleared by {@link reset}. */
   stateOps: CapturedStateOp[];
+  /** All `ctx.docs` operations captured in order. Cleared by {@link reset}. */
+  docOps: CapturedDocOp[];
   /**
    * What the mock catalog holds now, by `serviceId`: the entities the test started with and what
    * the addon wrote. For the test's own checks, so it needs no scope in the manifest. The
    * entities are copies.
    */
   storedEntities(): AddonEntity[];
+  /**
+   * The documents the addon has now, by `id`, as Shoehorn stored them: the ones the test started
+   * with and what the addon wrote. A field without a value is left out. The documents are copies.
+   */
+  storedDocs(): AddonDocInput[];
   /**
    * Register what the other end answers.
    *
@@ -420,10 +416,31 @@ export interface MockCtxResult {
     kind?: 'connection' | 'timeout' | 'dns',
   ): void;
   /**
-   * Clear all captured operations (logs, HTTP requests, entity ops, state ops).
+   * Ask the addon one of its reads, as Shoehorn does for a person or an AI agent. The question is
+   * held against `addon.reads` in the manifest first. While your `handleRead` answers, `ctx` only
+   * reads: a call that writes, or sends anything but a `GET`, throws `PERMISSION_DENIED`.
+   *
+   * @param handler - Your `handleRead`. It uses `ctx` from `globalThis`, so assign that first.
+   * @param name - The read, as the manifest names it.
+   * @param params - Its parameters, every value as text.
+   * @returns The answer as whoever asked gets it: through JSON, and `null` for nothing.
+   * @throws What `handleRead` threw. And, with the `code` Shoehorn answers with: `ADDON_NO_READ`
+   *   for a read the manifest doesn't name, `INVALID_INPUT` for wrong parameters, `ADDON_502` and the
+   *   `reason` `too_large` for an answer over `LIMITS.readAnswerBytes`.
+   *
+   * @example
+   * ```ts
+   * globalThis.ctx = mock.ctx;
+   * expect(await mock.ask(handleRead, 'open-issues', { project: 'PAY' })).toEqual([{ key: 'PAY-1' }]);
+   * await expect(mock.ask(handleRead, 'open-issues')).rejects.toThrow('the parameter "project" is required');
+   * ```
+   */
+  ask(handler: (read: ReadRequest) => unknown, name: string, params?: Record<string, string>): Promise<unknown>;
+  /**
+   * Clear all captured operations (logs, HTTP requests, entity ops, state ops, doc ops).
    *
    * This does **not** remove registered HTTP response/error matchers,
-   * nor does it reset the entity/state stores or config/secrets. Useful for
+   * nor does it reset the entity, document and state stores or config/secrets. Useful for
    * isolating assertions between sequential calls in a single test.
    */
   reset(): void;
@@ -455,6 +472,7 @@ interface StoredEntity {
  *   the registered error matchers (checked first), then the response matchers.
  * - **Entities** — an in-memory catalog with Shoehorn's rules for what an addon may write, and
  *   for whose entities it may change.
+ * - **Documents** — what the addon wrote, with Shoehorn's rules and room for a document.
  * - **Config / Secrets** — key-value lookups returning `''` for unknown keys.
  * - **State** — an in-memory store seeded from options, with the same limits as Shoehorn.
  *
@@ -662,6 +680,16 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     }
   }
 
+  // -- Reads --
+
+  // Set in all that a handleRead starts, also what it doesn't wait for. ctx only reads there.
+  const answering = new AsyncLocalStorage<true>();
+
+  function beforeWrite(call: string): void {
+    if (!answering.getStore()) return;
+    throw hostError('PERMISSION_DENIED', `${call} failed: an addon can only read while handleRead answers. Write in your sync function`);
+  }
+
   // -- Entities --
 
   function answerEntity(stored: StoredEntity): AddonEntity {
@@ -691,6 +719,10 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     existing.updatedAt = now;
     return { entity: answerEntity(existing), status: 'updated' };
   }
+
+  // -- Documents --
+
+  const docs = mockDocs(options.docs ?? [], () => needs(allowed('docs:write'), 'docs:write'), beforeWrite);
 
   // -- Secrets and state --
 
@@ -722,7 +754,8 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     return json;
   }
 
-  function storeState(key: string, value: unknown, json: string): void {
+  function storeState(call: 'set' | 'update', key: string, value: unknown, json: string): void {
+    beforeWrite(`ctx.state.${call}`);
     if (!stateStore.has(key) && stateStore.size >= LIMITS.stateKeys) {
       throw hostError(
         'VALIDATION',
@@ -769,6 +802,9 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
         const read = readHttpRequest(method, url, opts);
         const sentMethod = method.toUpperCase();
         if (!HTTP_METHODS.has(sentMethod)) throw hostError('VALIDATION', `unsupported HTTP method: ${sentMethod}`);
+        if (answering.getStore() && sentMethod !== 'GET') {
+          throw hostError('PERMISSION_DENIED', `ctx.http.request: an addon can't send ${sentMethod} while handleRead answers. It can send GET`);
+        }
         checkRequest(rules.grants, sentMethod, url);
         for (const name of read.unknown) {
           warnUnknownOption(name, `ctx.http.request ignored the option ${JSON.stringify(name)}. It takes body, headers, secretHeaders and timeout`);
@@ -814,16 +850,28 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
             if (a.fields.name !== b.fields.name) return a.fields.name < b.fields.name ? -1 : 1;
             return a.fields.serviceId < b.fields.serviceId ? -1 : a.fields.serviceId > b.fields.serviceId ? 1 : 0;
           });
-        const limit = Math.min(by.limit !== undefined && by.limit > 0 ? by.limit : LIMITS.entityListDefault, LIMITS.entityListMax);
+        const limit = pageSize(by.limit);
         const offset = by.offset !== undefined && by.offset > 0 ? by.offset : 0;
         return { entities: found.slice(offset, offset + limit).map(answerEntity), total: found.length };
+      },
+      listMine: (page?: OwnEntityPage) => {
+        entityOps.push({ op: 'listMine', args: page });
+        needs(readsEntities, 'entities:read');
+        const { after = '', limit } = readOwnPageArg('ctx.entities.listMine', page);
+        const found = [...entities.values()]
+          .filter(e => e.own && e.fields.serviceId > after)
+          .sort((a, b) => (a.fields.serviceId < b.fields.serviceId ? -1 : 1));
+        const shown = found.slice(0, pageSize(limit));
+        return { entities: shown.map(answerEntity), next: found.length > shown.length ? shown.at(-1)!.fields.serviceId : null };
       },
       upsert: (entity: AddonEntityInput) => {
         entityOps.push({ op: 'upsert', args: entity });
         needs(writesEntities, 'entities:write');
         const sent = viaJson('ctx.entities.upsert', 'the entity', entity);
         if (sent === undefined || sent === null) throw hostError('VALIDATION', 'entity data is required for upsert');
-        return store(checkEntity(readEntityArg('ctx.entities.upsert', sent), addonMeta.id));
+        const fields = checkEntity(readEntityArg('ctx.entities.upsert', sent), addonMeta.id);
+        beforeWrite('upsert entity');
+        return store(fields);
       },
       upsertMany: (batch: AddonEntityInput[]): EntityBatchResult => {
         entityOps.push({ op: 'upsertMany', args: batch });
@@ -835,6 +883,12 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
         }
         const result: EntityBatchResult = { created: 0, updated: 0, unchanged: 0, failed: [] };
         const seen = new Set<string>();
+        const valid: Array<{ index: number; fields: EntityFields }> = [];
+        const refuse = (index: number, serviceId: string, e: unknown): void => {
+          // Every refusal carries the code a thrown error would.
+          const { code, message } = e as AddonError;
+          result.failed.push({ index, serviceId, code, error: message });
+        };
         sent.forEach((item, index) => {
           // What was read of the id before a wrong type stopped the reading is what the refusal names.
           const read = { serviceId: '' };
@@ -844,13 +898,20 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
               throw hostError('VALIDATION', 'an earlier entity in this call has the same serviceId');
             }
             seen.add(read.serviceId);
-            result[store(fields).status] += 1;
+            valid.push({ index, fields });
           } catch (e) {
-            // Every refusal carries the code a thrown error would.
-            const refused = e as AddonError;
-            result.failed.push({ index, serviceId: read.serviceId, code: refused.code, error: refused.message });
+            refuse(index, read.serviceId, e);
           }
         });
+        if (valid.length > 0) beforeWrite('upsert entities');
+        for (const { index, fields } of valid) {
+          try {
+            result[store(fields).status] += 1;
+          } catch (e) {
+            refuse(index, fields.serviceId, e);
+          }
+        }
+        result.failed.sort((a, b) => a.index - b.index);
         return result;
       },
       delete: (id: string) => {
@@ -858,6 +919,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
         needs(writesEntities, 'entities:write');
         const key = readTextArg('ctx.entities.delete', 'id', id);
         if (key === '') throw hostError('VALIDATION', 'entity id is required for delete');
+        beforeWrite('delete entity');
         const found = entities.get(key);
         if (found === undefined) throw hostError('NOT_FOUND', `delete entity failed: entity not found: ${key}`);
         if (!found.own) {
@@ -871,6 +933,8 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
       },
     },
 
+    docs: docs.api,
+
     state: {
       get: <T = unknown>(key: string): T | null => {
         checkStateKey(key);
@@ -880,7 +944,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
       },
       set: (key: string, value: unknown): void => {
         checkStateKey(key);
-        storeState(key, value, stateJSON(key, value, 'set'));
+        storeState('set', key, value, stateJSON(key, value, 'set'));
       },
       update: <T = unknown>(key: string, change: (value: T | null) => T | undefined): T | undefined => {
         if (typeof change !== 'function') {
@@ -896,13 +960,14 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
           }
           const json = stateJSON(key, next, 'update');
           if (stateStore.get(key) !== stored) continue;
-          storeState(key, next, json);
+          storeState('update', key, next, json);
           return next;
         }
         throw hostError('CONFLICT', `ctx.state.update: other runs kept changing ${JSON.stringify(key)}`);
       },
       delete: (key: string): void => {
         checkStateKey(key);
+        beforeWrite('ctx.state.delete');
         stateOps.push({ op: 'delete', key });
         stateStore.delete(key);
       },
@@ -945,6 +1010,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     httpRequests.length = 0;
     entityOps.length = 0;
     stateOps.length = 0;
+    docs.ops.length = 0;
     for (const said of warnings) said.clear();
   }
 
@@ -954,6 +1020,8 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     httpRequests,
     entityOps,
     stateOps,
+    docOps: docs.ops,
+    storedDocs: docs.stored,
     storedEntities(): AddonEntity[] {
       return [...entities.values()]
         .map(answerEntity)
@@ -977,6 +1045,11 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     ): void {
       httpErrorMatchers.push({ matcher, error: hostError('UPSTREAM', HTTP_FAILURES[kind]) });
     },
+    async ask(handler: (read: ReadRequest) => unknown, name: string, params: Record<string, string> = {}): Promise<unknown> {
+      if (typeof handler !== 'function') throw new Error('mock.ask needs your handleRead as its first argument.');
+      checkQuestion(rules.reads, name, params);
+      return readAnswer(await answering.run(true, () => handler({ name, params: { ...params } })));
+    },
     reset(): void {
       clearCaptures();
     },
@@ -986,6 +1059,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
       httpMatchers.length = 0;
       httpErrorMatchers.length = 0;
       entities.clear();
+      docs.clear();
       config.clear();
       secrets.clear();
       stateStore.clear();

@@ -1,0 +1,29 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "batch": {
+      "created": 1,
+      "failed": [
+        {
+          "code": "VALIDATION",
+          "error": "ctx.entities.upsertMany: an entity has no field \"owners\". It takes serviceId, name, type, tier, lifecycle, description, owner, tags and links",
+          "index": 0,
+          "serviceId": "conformance:x"
+        }
+      ],
+      "unchanged": 0,
+      "updated": 0
+    },
+    "entityTypo": "VALIDATION: ctx.entities.upsert: an entity has no field \"descripton\". It takes serviceId, name, type, tier, lifecycle, description, owner, tags and links",
+    "filterCase": "VALIDATION: ctx.entities.list: the filter has no field \"Type\". It takes type, lifecycle, owner, limit and offset",
+    "filterFirstByName": "VALIDATION: ctx.entities.list: the filter has no field \"alpha\". It takes type, lifecycle, owner, limit and offset",
+    "filterNull": "VALIDATION: ctx.entities.list: the filter has no field \"mine\". It takes type, lifecycle, owner, limit and offset",
+    "filterTypeBeforeUnknown": "VALIDATION: ctx.entities.list: type has to be a string, got number",
+    "filterTypo": "VALIDATION: ctx.entities.list: the filter has no field \"lifecyle\". It takes type, lifecycle, owner, limit and offset",
+    "filterUndefined": true,
+    "linkTypo": "VALIDATION: ctx.entities.upsert: a link has no field \"href\". It takes name, url and icon",
+    "nothingWritten": null,
+    "writtenBack": "unchanged"
+  }
+}

@@ -8,6 +8,7 @@ A bundle of JavaScript that Shoehorn runs in a QuickJS sandbox, and a `manifest.
 
 - `handleRoute(request)`: a request to `/api/v1/addons/<slug>/...`. Returns `{ status, body, headers? }`.
 - `handleWebhook(delivery)`: a `POST` to `/api/v1/webhooks/addons/<slug>`. `delivery` is a `WebhookRequest`: `event`, `headers` and `body`, the body as text and missing when the delivery had none. Returns a `WebhookResponse`, `{ status, body? }`, or nothing for a `204`. A service that signs its webhooks (GitHub, GitLab, Stripe, Standard Webhooks) delivers to `/signed` below that address without a key: declare a secret with `"webhook": "github"` (or `gitlab`, `stripe`, `standard`) in `addon.config`. Shoehorn checks the signature first, and the handler gets `sender` and `id` too. Never check a signature in addon code. The same delivery can come twice.
+- `handleRead({ name, params })`: a question the manifest names under `addon.reads`, asked by a person or an AI agent. Returns the answer, any JSON up to `LIMITS.readAnswerBytes`.
 - The sync function the manifest names in `addon.sync.function`, on the schedule in `addon.sync.schedule`. Returns a `SyncResult`.
 
 A handler can be `async`. Each call is a fresh run of the whole bundle: nothing in memory survives from one call to the next. What has to survive goes in `ctx.state`.
@@ -34,7 +35,7 @@ Read these files in the SDK's folder. They are what the installed version does.
 ## The manifest decides what works
 
 - `ctx.http.request` reaches only the URLs and methods in `addon.permissions.network`, over HTTPS. A redirect has to be allowed too.
-- `ctx.entities` needs `entities:read` or `entities:write` in `addon.permissions.shoehorn`, and `ctx.secrets` needs `secrets:read`.
+- `ctx.entities` needs `entities:read` or `entities:write` in `addon.permissions.shoehorn`, `ctx.docs` needs `docs:write`, and `ctx.secrets` needs `secrets:read`.
 - The `owner` you write on an entity makes a team its owner only with `entities:own` in `addon.permissions.shoehorn`, and only when it is the slug of a team that exists. Otherwise it is a label.
 - A setting an admin fills in is declared in `addon.config`. `ctx.config.get(key)` reads it as text. A credential is declared there with `"type": "secret"` and the `hosts` it is for, and sent with `secretHeaders: { Authorization: { secret: key, prefix: 'Bearer ' } }` in `ctx.http.request`. Code can't read a secret that has `hosts` or `webhook`. Leave `hosts` out only when the value has to go somewhere other than a header; then read it with `ctx.secrets.get(key)`.
 - When code needs a new permission, change the manifest in the same change. Publishing a version that adds permissions asks the publisher to accept them.
@@ -44,6 +45,29 @@ Read these files in the SDK's folder. They are what the installed version does.
 - An addon writes and deletes only its own entities. Their `serviceId` starts with the addon's slug and a colon: `my-addon:item-1`.
 - `upsertMany` writes up to `LIMITS.entityBatch` entities in one call. An entity it refuses comes back in `failed`, and the others are written.
 - `list` returns pages: `limit` and `offset`. They come in order of name, and of id where names are the same, so a walk over the pages meets each entity once.
+- `upsert` and `upsertMany` save the whole entity. A field you leave out is cleared. To change one field, start from what `get` answers.
+- A field Shoehorn doesn't know throws `VALIDATION`, on an entity and on a filter. In `upsertMany` it doesn't throw: that entity comes back in `failed`.
+- `listMine({ after, limit })` returns what this addon wrote, in the order of the ids. `next` is the `after` of the next page. Use it to find what is gone from the source.
+- Never delete because the source answered with an empty list. A token that lost its access often gets a `200` and no items. Return `{ success: false, message }` and delete nothing. It can happen on a later page too, where it looks like the last one: Jira Cloud does this. Before you delete, make the requests that fail without access: `GET /rest/api/3/myself` for the token and `GET /rest/api/3/project/PROJ` for the project. The project alone isn't enough, because a public one answers without a valid token.
+
+## Documents
+
+- `ctx.docs.upsertMany` writes pages from another system, such as a wiki or runbooks, so people find them in search and agents read them. Everyone who can sign in can read them: never write a page only some people may see at its source.
+- `body` is Markdown. Convert HTML in the addon, with code that needs no DOM. `url` is where people read the page, and a search result opens it.
+- An `id` is the page's own id at the source, without a prefix. The whole document is saved, so a field you leave out is cleared.
+- A batch holds up to `LIMITS.docBatch` documents and `LIMITS.docBatchBytes` of text, and the names in `entities`, `teams` and `tags` count as text. More than that throws, and nothing is written. One document that is wrong or too large comes back in `failed`, and the others are written.
+- `listMine` returns `id`, `title`, `url` and `updatedAt`, and never the text. Compare `updatedAt` to skip a page before you fetch it, and `id` to find what is gone. Compare it with `new Date(value).toISOString()`: Shoehorn answers in UTC with milliseconds.
+- Never delete because the source answered with an empty list. It is the same trap as with entities.
+
+## Reads
+
+- `addon.reads` names the questions the addon answers, each with a `description` and its `params`. An agent picks a read by its description: say what it returns and when to ask. A manifest with reads needs `handleRead` in the code, and the other way round nothing can ask a read the manifest doesn't name.
+- While `handleRead` answers, `ctx` only reads. A call that writes throws `PERMISSION_DENIED`, and so does every request but a `GET`. For a source that needs `POST` to answer, such as GraphQL, store the data in the sync and answer from `ctx.state`.
+- Every parameter is text. Shoehorn checks that the required ones are there and that no others are, and nothing more: check the value before it goes into a URL, with `encodeURIComponent`.
+- The addon answers with its own credentials and can't tell who asks. Never answer with what only some people may see.
+- A read and its parameters are a promise to scripts and agents that use them. In a new version, only add reads and optional parameters. For anything else, add a read under a new name and keep the old one.
+- Return few, named fields, and no more rows than an agent needs. A larger answer fails, it isn't cut.
+- Test a read with `mock.ask(handleRead, name, params)`, not by calling `handleRead`: only `ask` refuses what Shoehorn refuses.
 
 ## Syncs
 
@@ -79,9 +103,9 @@ A status the other side answers with, such as 404 or 500, is not an error: `requ
 
 ## Tests
 
-`createMockCtx({ manifest })` from `@shoehorn-dev/addon-sdk/testing` gives a `ctx` that applies the project's own manifest and answers as Shoehorn does. Assign it to `globalThis.ctx`, call the handler, and assert on what it returned and on `logs`, `httpRequests`, `entityOps` and `stateOps`. `mockHttpResponse()` says what a request gets. A request nothing answers throws, so a test can't pass on a made-up response.
+`createMockCtx({ manifest })` from `@shoehorn-dev/addon-sdk/testing` gives a `ctx` that applies the project's own manifest and answers as Shoehorn does. Assign it to `globalThis.ctx`, call the handler, and assert on what it returned and on `logs`, `httpRequests`, `entityOps`, `docOps` and `stateOps`. `storedEntities()` and `storedDocs()` return what Shoehorn would hold. `mockHttpResponse()` says what a request gets. A request nothing answers throws, so a test can't pass on a made-up response.
 
-The mock holds a test to the sizes and counts in `LIMITS`. It doesn't reproduce time, memory, or a call that waits for its turn.
+The mock holds a test to the sizes and counts in `LIMITS`. It doesn't reproduce time, memory, a call that waits for its turn, or a webhook that changes state in the middle of a sync. A variable at the top of the file keeps its value between calls in a test, and never does in Shoehorn.
 
 ## Never
 

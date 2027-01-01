@@ -1,0 +1,55 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "again": {
+      "created": 1,
+      "failed": [],
+      "unchanged": 1,
+      "updated": 1
+    },
+    "first": {
+      "created": 2,
+      "failed": [],
+      "unchanged": 0,
+      "updated": 0
+    },
+    "keys": [
+      "created",
+      "failed",
+      "unchanged",
+      "updated"
+    ],
+    "mixed": {
+      "created": 1,
+      "failed": [
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: a document needs a title",
+          "id": "5",
+          "index": 0
+        },
+        {
+          "code": "VALIDATION",
+          "error": "an earlier document in this call has the same id",
+          "id": "4",
+          "index": 2
+        },
+        {
+          "code": "VALIDATION",
+          "error": "ctx.docs.upsertMany: a document needs the url of its page",
+          "id": "6",
+          "index": 3
+        }
+      ],
+      "unchanged": 1,
+      "updated": 0
+    },
+    "there": [
+      "1",
+      "2",
+      "3",
+      "4"
+    ]
+  }
+}

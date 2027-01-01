@@ -466,6 +466,6 @@ describe('createMockCtx', () => {
   // The platform has the same list in its own tests (ctx_contract_test.go).
   it('has exactly the features Shoehorn has', () => {
     const { ctx } = createMockCtx({ manifest });
-    expect(Object.keys(ctx).sort()).toEqual(['addon', 'config', 'entities', 'http', 'log', 'secrets', 'shoehorn', 'state']);
+    expect(Object.keys(ctx).sort()).toEqual(['addon', 'config', 'docs', 'entities', 'http', 'log', 'secrets', 'shoehorn', 'state']);
   });
 });

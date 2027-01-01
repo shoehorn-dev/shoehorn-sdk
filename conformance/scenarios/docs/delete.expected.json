@@ -1,0 +1,27 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "deleted": {
+      "status": "deleted"
+    },
+    "empty": "VALIDATION: ctx.docs.delete: an id is required",
+    "longerThanAnIdCanBe": 356,
+    "neverThere": "NOT_FOUND: ctx.docs.delete: the addon has no document \"1\"",
+    "nothing": "VALIDATION: ctx.docs.delete: an id is required",
+    "otherCase": "NOT_FOUND: ctx.docs.delete: the addon has no document \" 1\"",
+    "there": 1,
+    "twice": "NOT_FOUND: ctx.docs.delete: the addon has no document \"1\"",
+    "withAZero": "VALIDATION: ctx.docs.delete: id can't hold control characters",
+    "written": [
+      1,
+      0,
+      0
+    ],
+    "writtenAgain": [
+      1,
+      0,
+      0
+    ]
+  }
+}

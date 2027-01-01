@@ -1,0 +1,5 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": "health: PERMISSION_DENIED: ctx.state.set failed: an addon can only read while handleRead answers. Write in your sync function"
+}

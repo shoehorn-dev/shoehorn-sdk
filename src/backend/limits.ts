@@ -19,14 +19,14 @@
 export const LIMITS = {
   // Time
   /**
-   * One route or webhook call, in seconds.
+   * One route or webhook call, or one answer to a question, in seconds.
    *
    * A default: `limits.routeSeconds` in the manifest asks for 1 to 30. Whoever runs Shoehorn
    * caps it with `addons.maxRouteSeconds`, 30 unless they set it.
    *
    * Shoehorn stops the code where it is. `try` and `catch` don't see it, and nothing after it
-   * runs. A route's caller gets `502` with `reason: "timed_out"`. A webhook's sender gets
-   * `502`.
+   * runs. The caller of a route and whoever asked a question get `502` with `reason:
+   * "timed_out"`. A webhook's sender gets `502`.
    */
   routeSeconds: 5,
   /**
@@ -161,15 +161,15 @@ export const LIMITS = {
    */
   httpPerMinute: 120,
   /**
-   * ctx.entities calls a minute.
+   * ctx.entities and ctx.docs calls a minute, together.
    *
    * A call waits for its turn, and throws `RATE_LIMITED` only when that would come after the
-   * run's time limit. `upsertMany` counts one call for each entity it creates or changes, and
-   * at least one.
+   * run's time limit. `upsertMany` counts one call for each entity or document it creates or
+   * changes, and at least one.
    */
   entitiesPerMinute: 1200,
   /**
-   * ctx.entities calls that can go at once.
+   * ctx.entities and ctx.docs calls that can go at once.
    *
    * After these the calls go at the minute's pace.
    */
@@ -258,6 +258,45 @@ export const LIMITS = {
    */
   routeAnswerHeaderValueBytes: 1024,
 
+  // Questions to your addon
+  /**
+   * Reads in one manifest.
+   *
+   * The manifest is refused when you validate, upload or publish it.
+   */
+  reads: 20,
+  /**
+   * The name of a read or of a parameter, in characters.
+   *
+   * The manifest is refused when you validate, upload or publish it.
+   */
+  readNameLength: 64,
+  /**
+   * The description of a read or of a parameter, in characters.
+   *
+   * The manifest is refused when you validate, upload or publish it.
+   */
+  readDescriptionLength: 500,
+  /**
+   * Parameters of one read.
+   *
+   * The manifest is refused when you validate, upload or publish it.
+   */
+  readParams: 10,
+  /**
+   * The value of one parameter in a question, in bytes.
+   *
+   * Whoever asks gets `400` with the code `INVALID_INPUT`, and the addon doesn't run.
+   */
+  readParamBytes: 1024,
+  /**
+   * An answer, as JSON, in bytes.
+   *
+   * Whoever asks gets `502` with `reason: "too_large"`. The answer is never cut: return less,
+   * or take a parameter that narrows the question.
+   */
+  readAnswerBytes: 65536,
+
   // Entities
   /**
    * Entities in one upsertMany.
@@ -326,6 +365,90 @@ export const LIMITS = {
    * others are written. A link's URL starts with `http://` or `https://`.
    */
   entityLinks: 20,
+
+  // Documents
+  /**
+   * Documents in one upsertMany.
+   *
+   * The whole call throws `VALIDATION` and nothing is written.
+   */
+  docBatch: 100,
+  /**
+   * The text of all documents in one upsertMany, in bytes.
+   *
+   * The whole call throws `VALIDATION` and nothing is written. The names in `entities`, `teams`
+   * and `tags` count too.
+   */
+  docBatchBytes: 2097152,
+  /**
+   * Documents listMine returns when you set no limit.
+   *
+   * Ask for the next page with `after`.
+   */
+  docListDefault: 50,
+  /**
+   * Documents one listMine call can return.
+   *
+   * A larger `limit` is lowered to this, without an error.
+   */
+  docListMax: 100,
+  /**
+   * The text of one document, in bytes.
+   *
+   * That document comes back in `failed`, and the others are written. The text is never cut.
+   */
+  docBodyBytes: 262144,
+  /**
+   * A document's id, in characters.
+   *
+   * That document comes back in `failed`, and the others are written.
+   */
+  docIdLength: 255,
+  /**
+   * A document's title, in characters.
+   *
+   * That document comes back in `failed`, and the others are written.
+   */
+  docTitleLength: 255,
+  /**
+   * A document's url, in characters.
+   *
+   * That document comes back in `failed`, and the others are written.
+   */
+  docUrlLength: 2048,
+  /**
+   * A document's category, in characters.
+   *
+   * That document comes back in `failed`, and the others are written. A category holds letters
+   * a to z, digits, dots, slashes, hyphens and underscores, and can't start with an underscore.
+   */
+  docCategoryLength: 64,
+  /**
+   * Entities a document names, its teams, and its tags.
+   *
+   * That document comes back in `failed`, and the others are written. Each of the three has
+   * this limit of its own.
+   */
+  docNames: 50,
+  /**
+   * The name of an entity, a team or a tag on a document, in characters.
+   *
+   * That document comes back in `failed`, and the others are written.
+   */
+  docNameLength: 255,
+  /**
+   * Documents one installation keeps.
+   *
+   * A new document comes back in `failed`. Writing over one you already have still works.
+   */
+  docsPerInstallation: 5000,
+  /**
+   * The text of all documents one installation keeps, in MB.
+   *
+   * A document that would go over it comes back in `failed`. Delete some first. The names in
+   * `entities`, `teams` and `tags` count too.
+   */
+  docsTextMb: 100,
 
   // State
   /**
@@ -477,12 +600,12 @@ export const LIMITS = {
   /**
    * Scheduled syncs in a row that threw, timed out or crashed.
    *
-   * Shoehorn switches the addon off. Its schedule stops, and its routes, webhook and syncs
-   * answer `409` with the code `ADDON_SWITCHED_OFF`. It stays off until you enable it, reload
-   * it, save its config or publish it again. A sync started by hand, a route call and a sync
-   * that reports its own failure don't count. Neither does a sync that failed through
-   * Shoehorn's own fault: one that let an `INTERNAL` error through, or one that is stored with
-   * no reason. Any sync that ends well starts the count again.
+   * Shoehorn switches the addon off. Its schedule stops, and its routes, webhook, reads and
+   * syncs answer `409` with the code `ADDON_SWITCHED_OFF`. It stays off until you enable it,
+   * reload it, save its config or publish it again. A sync started by hand, a route call, a
+   * question and a sync that reports its own failure don't count. Neither does a sync that
+   * failed through Shoehorn's own fault: one that let an `INTERNAL` error through, or one that
+   * is stored with no reason. Any sync that ends well starts the count again.
    */
   failedSyncsToSwitchOff: 5,
   /**

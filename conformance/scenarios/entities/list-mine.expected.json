@@ -1,0 +1,75 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "afterAnIdThatIsGone": {
+      "ids": [
+        "conformance:ab",
+        "conformance:b",
+        "conformance:b:1"
+      ],
+      "next": null
+    },
+    "afterNumber": "VALIDATION: ctx.entities.listMine: after has to be a string, got number",
+    "afterTheLast": {
+      "ids": [],
+      "next": null
+    },
+    "afterZero": "VALIDATION: ctx.entities.listMine: after can't hold control characters",
+    "all": {
+      "ids": [
+        "conformance:a-c",
+        "conformance:ab",
+        "conformance:b",
+        "conformance:b:1"
+      ],
+      "next": null
+    },
+    "before": {
+      "ids": [],
+      "next": null
+    },
+    "emptyPage": {
+      "ids": [
+        "conformance:a-c",
+        "conformance:ab",
+        "conformance:b",
+        "conformance:b:1"
+      ],
+      "next": null
+    },
+    "exactlyOnePage": {
+      "ids": [
+        "conformance:a-c",
+        "conformance:ab",
+        "conformance:b",
+        "conformance:b:1"
+      ],
+      "next": null
+    },
+    "keys": [
+      "entities",
+      "next"
+    ],
+    "limitFraction": "VALIDATION: ctx.entities.listMine: limit has to be a whole number, got 1.5",
+    "limitZero": {
+      "ids": [
+        "conformance:a-c",
+        "conformance:ab",
+        "conformance:b",
+        "conformance:b:1"
+      ],
+      "next": null
+    },
+    "offset": "VALIDATION: ctx.entities.listMine: the page has no field \"offset\". It takes after and limit",
+    "sameAsGet": true,
+    "text": "VALIDATION: ctx.entities.listMine: the page has to be an object, got string",
+    "walked": [
+      "conformance:a-c",
+      "conformance:a1",
+      "conformance:ab",
+      "conformance:b",
+      "conformance:b:1"
+    ]
+  }
+}

@@ -1,20 +1,12 @@
 import type { AddonEntity, AddonEntityInput, EntityLink } from '../backend/types.js';
 import { LIMITS } from '../backend/limits.js';
 import { hostError } from './host-error.js';
+import { byteLength, characterCount } from './text.js';
 
 // The rules Shoehorn holds an addon's entity to. The platform's half is validateAddonEntity in
 // internal/addons/host_entities.go, with the same messages.
 
 const WRITABLE_TYPES = new Set(['service', 'library', 'website', 'api', 'resource', 'component', 'system']);
-const utf8 = new TextEncoder();
-
-function bytes(value: string): number {
-  return utf8.encode(value).length;
-}
-
-function characters(value: string): number {
-  return [...value].length;
-}
 
 function quoted(value: string): string {
   return JSON.stringify(value);
@@ -29,7 +21,7 @@ export type EntityFields = Omit<AddonEntity, 'createdAt' | 'updatedAt'>;
 
 function checkId(id: string, slug: string): void {
   if (id === '') throw hostError('VALIDATION', 'entity serviceId is required');
-  if (bytes(id) > LIMITS.entityIdLength) throw hostError('VALIDATION', `entity serviceId is longer than ${LIMITS.entityIdLength} characters`);
+  if (byteLength(id) > LIMITS.entityIdLength) throw hostError('VALIDATION', `entity serviceId is longer than ${LIMITS.entityIdLength} characters`);
   if (!/^[a-z0-9:-]*$/.test(id)) {
     throw hostError('VALIDATION', `entity serviceId ${quoted(id)} can only hold lowercase letters, digits, hyphens and colons`);
   }
@@ -58,18 +50,18 @@ export function checkEntity(input: AddonEntityInput | null | undefined, slug: st
 
   checkId(id, slug);
   if (name === '') throw hostError('VALIDATION', 'entity name is required');
-  if (bytes(name) > LIMITS.entityNameBytes) throw hostError('VALIDATION', `entity name exceeds maximum length of ${LIMITS.entityNameBytes}`);
+  if (byteLength(name) > LIMITS.entityNameBytes) throw hostError('VALIDATION', `entity name exceeds maximum length of ${LIMITS.entityNameBytes}`);
   if (type === '') throw hostError('VALIDATION', 'entity type is required');
   if (type.toLowerCase() === 'team') {
     throw hostError('VALIDATION', "addons can't write team entities; teams come from your identity provider or Admin > People & Access > Teams");
   }
   if (!WRITABLE_TYPES.has(type.toLowerCase())) throw hostError('VALIDATION', `invalid entity type: ${quoted(type)}`);
-  if (bytes(description) > LIMITS.entityDescriptionBytes) {
+  if (byteLength(description) > LIMITS.entityDescriptionBytes) {
     throw hostError('VALIDATION', `entity description exceeds maximum length of ${LIMITS.entityDescriptionBytes}`);
   }
   const longest = [['tier', LIMITS.entityLabelLength], ['lifecycle', LIMITS.entityLabelLength], ['owner', LIMITS.entityOwnerLength]] as const;
   for (const [field, most] of longest) {
-    if (characters(labels[field]) > most) throw hostError('VALIDATION', `entity ${field} exceeds maximum length of ${most}`);
+    if (characterCount(labels[field]) > most) throw hostError('VALIDATION', `entity ${field} exceeds maximum length of ${most}`);
   }
   const texts = [name, labels.tier, labels.lifecycle, description, labels.owner, ...tags];
   for (const link of links) texts.push(link.name, link.url, link.icon);

@@ -22,6 +22,7 @@ export type {
   WebhookRequest,
   WebhookResponse,
   WebhookSender,
+  ReadRequest,
   SyncResult,
   EntityType,
   WritableEntityType,

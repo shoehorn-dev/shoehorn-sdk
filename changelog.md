@@ -8,6 +8,7 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ### Added
 
+- Reads: questions people and AI agents can ask your addon. Name them under `addon.reads` in the manifest and answer in `handleRead`. While it answers, `ctx` only reads. `ReadRequest` is its type, and `createMockCtx()` has `ask()`, which asks a read as Shoehorn does. Needs Shoehorn 0.8.0.
 - `ctx.docs`: an addon writes documents, such as the pages of a wiki, and people find them in search and agents over MCP. `upsertMany()`, `listMine()` and `delete()`, with the `docs:write` scope. Everyone who can sign in can read them. `createMockCtx()` has it with Shoehorn's rules, a `docs` option, `docOps` and `storedDocs()`. Needs Shoehorn 0.8.0.
 - `ctx.entities.listMine()`: what your addon wrote, page by page. Nothing is skipped when entities are written or deleted meanwhile. Needs Shoehorn 0.8.0.
 - The README covers a first import that takes many runs, removing what is gone from the source, and who sees what an addon imports.

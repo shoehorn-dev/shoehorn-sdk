@@ -16,9 +16,12 @@ stores and writes down what happened. The mock passes when it gives the same.
   say they are, so `ctx.shoehorn.version` doesn't depend on the build that recorded it. The
   manifest, with a scenario's patch on top, has to be one that publishing accepts.
 - `scenarios/<area>/<name>.js`: addon code. It defines `function scenario()`, which may be async.
+  One that answers a read defines `function scenario(read)`.
 - `scenarios/<area>/<name>.setup.json`: what this scenario changes in the defaults, as a JSON
   merge patch (RFC 7396). Objects merge, anything else replaces, `null` removes. `"stores": true`
   marks a scenario that reaches entities, documents, secrets or state. Most scenarios have no setup file.
+  `"read"` asks the scenario as a read, with a `name` and `params`: the question is held against
+  `addon.reads` in the manifest, and `scenario(read)` runs in `handleRead`, where an addon can only read.
   A catalog entity in a setup needs a description. Shoehorn seeds it as an entity file, and an
   entity file without a description gets its name as one, which the mock doesn't do.
 - `scenarios/<area>/<name>.expected.json`: what the runtime gave. Recorded, never edited by hand.
@@ -32,9 +35,12 @@ One JSON document:
 
 - `result`: what `scenario()` returned. Left out when it returned nothing or threw.
 - `threw`: what it threw, as `failure(e)` gives it.
+- `refused`: why a read got no answer, as `CODE: message`: the question was wrong, or the answer
+  too large.
 - `logs`: the addon's log after the run. A line is `[level, message]`. One that kept fields is
   `[level, message, fields]`, and one whose fields couldn't be written as JSON is
-  `[level, message, null]`. Shoehorn's own warnings are in it.
+  `[level, message, null]`. Shoehorn's own warnings are in it. Its
+  line about a read that got no answer isn't: `refused` says that.
 - `requests`: every request sent through `ctx.http`: method, URL, headers by lower-cased name and
   body.
 

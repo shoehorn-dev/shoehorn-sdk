@@ -37,6 +37,8 @@ interface Setup {
     fails?: 'timeout' | 'dns' | 'connection';
   }>;
   stores?: boolean;
+  /** Asks the scenario as a read: it is `scenario(read)` then, and runs in `mock.ask`. */
+  read?: { name: string; params?: Record<string, string> };
   /** The Shoehorn both runs say they are. */
   shoehornVersion?: string;
 }
@@ -90,7 +92,7 @@ function failure(e: unknown): string {
 // One run of a scenario against the mock, as the document an expected file holds. The code runs
 // the way an addon's tests do: in this process, with the mock as ctx and the SDK's sandbox globals.
 async function run(scenario: Scenario): Promise<Json> {
-  const { manifest, config, secrets, catalog, teams, state, http, shoehornVersion } = scenario.setup;
+  const { manifest, config, secrets, catalog, teams, state, http, read, shoehornVersion } = scenario.setup;
   // A setup's catalog holds what exists and isn't the addon's, whatever its id starts with.
   const entities = (catalog ?? []).map(entity => ({ ...entity, own: false }));
   const mock = createMockCtx({ manifest, config, secrets, entities, teams, state, shoehornVersion } as never);
@@ -103,17 +105,29 @@ async function run(scenario: Scenario): Promise<Json> {
     }
   }
 
-  const outcome: Record<string, unknown> = {};
-  try {
-    const fn = new Function('ctx', 'btoa', 'atob', 'failure', `${scenario.code}\nreturn scenario;`)(
+  let outcome: Record<string, unknown> = {};
+  // What a handler answers with, as Shoehorn's runner wraps it.
+  const answered = async (run: () => unknown): Promise<Record<string, unknown>> => {
+    try {
+      return { result: await run() };
+    } catch (e) {
+      return { threw: failure(e) };
+    }
+  };
+  const load = (): ((asked?: unknown) => unknown) =>
+    new Function('ctx', 'btoa', 'atob', 'failure', `${scenario.code}\nreturn scenario;`)(
       mock.ctx,
       sandboxGlobals.btoa,
       sandboxGlobals.atob,
       failure,
-    ) as () => unknown;
-    outcome.result = await fn();
-  } catch (e) {
-    outcome.threw = failure(e);
+    ) as (asked?: unknown) => unknown;
+  if (read === undefined) outcome = await answered(() => load()());
+  else {
+    try {
+      outcome = (await mock.ask(asked => answered(() => load()(asked)), read.name, read.params)) as Record<string, unknown>;
+    } catch (e) {
+      outcome.refused = failure(e);
+    }
   }
   // A line that kept fields has them as its third entry, and one whose fields couldn't be written
   // has null there.

@@ -1,0 +1,30 @@
+{
+  "read": {
+    "name": "open-issues",
+    "params": {
+      "project": "PAY",
+      "page": "2"
+    }
+  },
+  "manifest": {
+    "addon": {
+      "reads": {
+        "open-issues": {
+          "description": "Open issues of a project",
+          "params": {
+            "project": {
+              "description": "Project key",
+              "required": true
+            },
+            "state": {
+              "description": "One state only"
+            }
+          }
+        },
+        "health": {
+          "description": "Whether the API answers"
+        }
+      }
+    }
+  }
+}

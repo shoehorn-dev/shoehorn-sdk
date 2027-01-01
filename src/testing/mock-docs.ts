@@ -171,8 +171,11 @@ export interface MockDocs {
   clear(): void;
 }
 
-/** The documents of one addon, in memory. `needsScope` throws when the manifest doesn't ask for `docs:write`. */
-export function mockDocs(seeds: AddonDocInput[], needsScope: () => void): MockDocs {
+/**
+ * The documents of one addon, in memory. `needsScope` throws when the manifest doesn't ask for
+ * `docs:write`, and `beforeWrite` while the addon answers a read.
+ */
+export function mockDocs(seeds: AddonDocInput[], needsScope: () => void, beforeWrite: (call: string) => void): MockDocs {
   const docs = new Map<string, Doc>();
   const ops: CapturedDocOp[] = [];
   let textBytes = 0;
@@ -236,6 +239,7 @@ export function mockDocs(seeds: AddonDocInput[], needsScope: () => void): MockDo
       if (bytes > LIMITS.docBatchBytes) {
         throw refused(`the documents hold ${bytes} bytes of text, and ${LIMITS.docBatchBytes} is the most in one call`);
       }
+      if (valid.size > 0) beforeWrite(UPSERT);
       for (const { index, doc } of valid.values()) {
         try {
           result[save(doc)] += 1;
@@ -266,6 +270,7 @@ export function mockDocs(seeds: AddonDocInput[], needsScope: () => void): MockDo
       const key = readTextArg(call, 'id', id);
       if (key === '') throw hostError('VALIDATION', `${call}: an id is required`);
       if (key.includes('\u0000')) throw hostError('VALIDATION', `${call}: id can't hold control characters`);
+      beforeWrite(call);
       const doc = docs.get(key);
       if (doc === undefined) {
         throw hostError('NOT_FOUND', `${call}: the addon has no document ${JSON.stringify(cutText(key, MAX_ID_SHOWN))}`);

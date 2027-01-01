@@ -1,0 +1,96 @@
+{
+  "logs": [],
+  "requests": [
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/text"
+    }
+  ],
+  "result": {
+    "docs": {
+      "listMine": 0,
+      "remove": "threw: PERMISSION_DENIED: ctx.docs.delete failed: an addon can only read while handleRead answers. Write in your sync function",
+      "removeWithoutId": "threw: VALIDATION: ctx.docs.delete: an id is required",
+      "upsertMany": "threw: PERMISSION_DENIED: ctx.docs.upsertMany failed: an addon can only read while handleRead answers. Write in your sync function",
+      "upsertManyAllWrong": {
+        "created": 0,
+        "failed": [
+          {
+            "code": "VALIDATION",
+            "error": "ctx.docs.upsertMany: a document needs a title",
+            "id": "2",
+            "index": 0
+          }
+        ],
+        "unchanged": 0,
+        "updated": 0
+      },
+      "upsertManyNone": {
+        "created": 0,
+        "failed": [],
+        "unchanged": 0,
+        "updated": 0
+      }
+    },
+    "entities": {
+      "get": "Payments API",
+      "list": 3,
+      "listMine": 0,
+      "remove": "threw: PERMISSION_DENIED: delete entity failed: an addon can only read while handleRead answers. Write in your sync function",
+      "removeWithoutId": "threw: VALIDATION: entity id is required for delete",
+      "upsert": "threw: PERMISSION_DENIED: upsert entity failed: an addon can only read while handleRead answers. Write in your sync function",
+      "upsertMany": "threw: PERMISSION_DENIED: upsert entities failed: an addon can only read while handleRead answers. Write in your sync function",
+      "upsertManyAllWrong": {
+        "created": 0,
+        "failed": [
+          {
+            "code": "VALIDATION",
+            "error": "entity name is required",
+            "index": 0,
+            "serviceId": "conformance:y"
+          }
+        ],
+        "unchanged": 0,
+        "updated": 0
+      },
+      "upsertManyNone": {
+        "created": 0,
+        "failed": [],
+        "unchanged": 0,
+        "updated": 0
+      },
+      "upsertWrong": "threw: VALIDATION: entity name is required"
+    },
+    "http": {
+      "get": "plain text",
+      "post": "threw: PERMISSION_DENIED: ctx.http.request: an addon can't send POST while handleRead answers. It can send GET",
+      "postElsewhere": "threw: PERMISSION_DENIED: ctx.http.request: an addon can't send POST while handleRead answers. It can send GET",
+      "postWrong": "threw: VALIDATION: ctx.http.request: options.body has to be a string, got object. Use JSON.stringify() to send JSON",
+      "trace": "threw: VALIDATION: unsupported HTTP method: TRACE"
+    },
+    "secrets": {
+      "get": "token-123",
+      "list": [
+        "api_token"
+      ]
+    },
+    "state": {
+      "after": {
+        "done": false,
+        "page": 3
+      },
+      "get": {
+        "done": false,
+        "page": 3
+      },
+      "remove": "threw: PERMISSION_DENIED: ctx.state.delete failed: an addon can only read while handleRead answers. Write in your sync function",
+      "removeWithoutKey": "threw: VALIDATION: ctx.state: a key is required",
+      "set": "threw: PERMISSION_DENIED: ctx.state.set failed: an addon can only read while handleRead answers. Write in your sync function",
+      "setNothing": "threw: VALIDATION: ctx.state: the value of \"cursor\" can't be stored as JSON",
+      "update": "threw: PERMISSION_DENIED: ctx.state.update failed: an addon can only read while handleRead answers. Write in your sync function",
+      "updateNothing": "nothing"
+    }
+  }
+}

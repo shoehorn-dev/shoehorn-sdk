@@ -1026,6 +1026,37 @@ export interface WebhookResponse {
 }
 
 /**
+ * A question to the addon, passed to its `handleRead`.
+ *
+ * The manifest names the questions under `addon.reads`, each with a description and its parameters.
+ * People ask with `shoehorn addon read`, scripts with `GET /api/v1/marketplace/{slug}/reads/{name}`,
+ * and AI agents over MCP. Shoehorn checks the name and the parameters first, so the handler only
+ * sees what the manifest names. What it returns is the answer, as JSON.
+ *
+ * While it answers, `ctx` only reads: a call that writes, or sends anything but a `GET`, throws
+ * `PERMISSION_DENIED`. It can't tell who asks, and answers with the addon's own credentials.
+ *
+ * Limits: an answer can be 64 KB as JSON, and a parameter 1,024 bytes. The handler has the time a
+ * route has.
+ *
+ * Needs Shoehorn 0.8.0.
+ *
+ * @example
+ * ```ts
+ * function handleRead({ name, params }: ReadRequest): unknown {
+ *   if (name === "open-issues") return openIssues(params.project);
+ *   return null;
+ * }
+ * ```
+ */
+export interface ReadRequest {
+  /** The read that is asked, as the manifest names it. */
+  name: string;
+  /** The parameters by name, every value as text. An optional one that wasn't given is missing. */
+  params: Record<string, string>;
+}
+
+/**
  * Result returned by addon sync functions (scheduled or manually triggered).
  *
  * From Shoehorn 0.8.0 every sync is kept with its outcome. A sync gets 30 seconds. It has

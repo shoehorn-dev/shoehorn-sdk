@@ -324,10 +324,10 @@ Key rules:
 - **Every call starts over** - Shoehorn runs the whole bundle again for each route request, webhook delivery and sync. A variable at the top of the file is new every time: what has to last goes in `ctx.state`
 - **No `ctx` at the top of the file** - Top-level code also runs when the addon is published or loaded, to find its handlers, and there is no `ctx` then. A bundle that uses `ctx` there is refused with an error that names the line. Use it inside your handlers
 - **Strict mode** - The bundle runs as one script in strict mode, not as a module
-- **`export` your functions** - The runtime looks for `sync` and `handleRoute` on the global scope. It checks for `handleRoute` and `handleWebhook` when it loads your addon, by running the bundle's top-level code without `ctx`. A call to one your bundle doesn't define gets a `404` and nothing runs
+- **`export` your functions** - The runtime looks for `sync` and `handleRoute` on the global scope. It checks for `handleRoute`, `handleWebhook` and `handleRead` when it loads your addon, by running the bundle's top-level code without `ctx`. A call to one your bundle doesn't define gets a `404` and nothing runs
 - **`ctx` is global** - No need to import it. Its type comes from the SDK's `globals.d.ts`, which `tsconfig.json` names
 - **HTTP is synchronous** - `ctx.http.request()` blocks and returns the response, so there's nothing to await
-- **Handlers can be `async`** - From Shoehorn 0.8.0 `sync`, `handleRoute` and `handleWebhook` can return a promise. Shoehorn waits for it, up to the run's time limit, and a rejection counts as a failed run. Earlier versions answer with an empty response and lose the error
+- **Handlers can be `async`** - From Shoehorn 0.8.0 `sync`, `handleRoute`, `handleWebhook` and `handleRead` can return a promise. Shoehorn waits for it, up to the run's time limit, and a rejection counts as a failed run. Earlier versions answer with an empty response and lose the error
 - **Report a failed sync, don't throw** - Return `{ success: false, message }` when the other system is down or refuses you. From Shoehorn 0.8.0 the run is kept as failed with your message, and the next one still runs. Five scheduled syncs in a row that throw or run out of time switch the addon off
 - **A handler can return nothing** - A route or webhook that returns `undefined` or `null` answers `204`. Anything else has to survive `JSON.stringify`: dates become strings, and a `BigInt` or a circular object fails the run
 - **The run ends with your answer** - Promises you didn't await still finish. Timers that are still waiting are dropped, with a line in the addon's log
@@ -1018,7 +1018,7 @@ Every limit Shoehorn puts on an addon is exported as `LIMITS`. The comment on ea
 ```typescript
 import { LIMITS } from '@shoehorn-dev/addon-sdk/backend';
 
-LIMITS.routeSeconds; // 5: one route or webhook call, unless the manifest asks for another
+LIMITS.routeSeconds; // 5: one route, webhook or read, unless the manifest asks for another
 LIMITS.syncSeconds;  // 30: one sync
 LIMITS.entityBatch;  // 100: entities in one upsertMany
 
@@ -1029,7 +1029,7 @@ for (let i = 0; i < entities.length; i += LIMITS.entityBatch) {
 
 The values are Shoehorn's own. Its tests hold each one to the code that enforces it, and the test mock uses the same list. [Addon limits](https://docs.shoehorn.dev/features/addon-limits) has all of them on one page.
 
-Three things end a run early, and each has a reason. A route's caller gets it with the `502`, and a sync's run keeps it:
+Three things end a run early, and each has a reason. Whoever called a route or asked a read gets it with the `502`, and a sync's run keeps it:
 
 | Reason | What happened | Can your code catch it |
 |--------|---------------|------------------------|
@@ -1177,6 +1177,44 @@ export function handleWebhook(req: WebhookRequest): WebhookResponse | void {
 - Two secrets with `webhook` are fine: two senders, or the old and the new secret while you change one.
 - Publishing asks to accept `secret:webhook_secret webhook:github`.
 
+### Reads: questions your addon answers
+
+*Needs Shoehorn 0.8.0.* A read is a question people and AI agents can ask your addon, such as the open issues of a project. Name it in the manifest, with a description that tells an agent when to ask it:
+
+```json
+"addon": {
+  "reads": {
+    "open-issues": {
+      "description": "Open issues of a Jira project, oldest first",
+      "params": {
+        "project": { "description": "Jira project key, such as PAY", "required": true }
+      }
+    }
+  }
+}
+```
+
+`handleRead` answers. What it returns is the answer, as any JSON:
+
+```typescript
+import type { ReadRequest } from '@shoehorn-dev/addon-sdk/backend';
+
+export function handleRead({ name, params }: ReadRequest): unknown {
+  if (name === 'open-issues') return openIssues(params.project);
+  return null;
+}
+```
+
+Ask it with `shoehorn addon read my-addon open-issues --param project=PAY`, over MCP with `fetch`, or with `GET /api/v1/marketplace/my-addon/reads/open-issues?project=PAY`. The reference addon [`gitlab-crawler`](https://github.com/shoehorn-dev/shoehorn-addons/tree/main/gitlab-crawler) has two reads to look at.
+
+- **A read only reads.** While `handleRead` answers, a `ctx` call that writes throws `PERMISSION_DENIED`, and so does every request but a `GET`. When the other system needs a `POST` to answer, as GraphQL APIs do, let your sync store the data in `ctx.state` and answer from there.
+- **The question is checked first.** Your code only runs for a read the manifest names, with the parameters it names. Every value is text of up to 1,024 bytes. An optional parameter that wasn't given is missing from `params`.
+- **Your addon answers with its own credentials** and can't tell who asks. Everyone who may use addons can ask, so don't answer with what only some people may see.
+- **An answer is at most 64 KB** and is never cut: a larger one fails with `too_large`. Give the read a parameter that narrows it. It has the time a route has.
+- **Keep what you published.** Scripts and agents go on asking a read the way it was. In a new version, only add reads and optional parameters. For anything else, add a read under a new name and keep the old one.
+- **Write for an agent.** Short, named fields read better than the other system's whole response.
+- Each read is a permission, `read:open-issues`. An admin sees it before installing, and publishing a version that adds one asks to accept it. A manifest that names reads needs a `handleRead` in the code.
+
 ### QuickJS sandbox limitations
 
 The backend runs in a QuickJS sandbox, not Node.js. Key differences:
@@ -1312,6 +1350,7 @@ function handleSync(): SyncResult {
 | `AddonMetadata` | `ctx.addon` read-only metadata |
 | `RouteRequest` | Incoming route handler request |
 | `RouteResponse` | Route handler response |
+| `ReadRequest` | What `handleRead` gets: the read that is asked, and its parameters as text |
 | `SyncResult` | Sync function result |
 | `WebhookRequest` | What `handleWebhook` gets: the event name, the headers and the body as text |
 | `WebhookResponse` | What `handleWebhook` answers: a status and a body |
@@ -1534,6 +1573,20 @@ Object.assign(globalThis, { ctx }, sandboxGlobals);
 // expect(httpRequests[0].sent.headers.authorization).toBe('Bearer test-key');
 // expect(stateOps).toContainEqual({ op: 'set', key: 'next-page', value: 4 });
 ```
+
+#### Ask a read
+
+`ask()` asks your addon a [read](#reads-questions-your-addon-answers) as Shoehorn does, and gives you the answer as whoever asked gets it:
+
+```typescript
+const mock = createMockCtx({ manifest, state: { issues: [{ key: 'PAY-1' }] } });
+globalThis.ctx = mock.ctx;
+
+expect(await mock.ask(handleRead, 'open-issues', { project: 'PAY' })).toEqual([{ key: 'PAY-1' }]);
+await expect(mock.ask(handleRead, 'open-issues')).rejects.toThrow('the parameter "project" is required');
+```
+
+It holds the question against the manifest, refuses writes while your handler answers, and throws when the answer is too large. Call `handleRead` yourself and none of that happens.
 
 #### What the mock applies
 

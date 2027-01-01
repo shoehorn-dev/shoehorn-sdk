@@ -6,6 +6,7 @@
     { "id": "rate", "title": "Calls a minute" },
     { "id": "http", "title": "Requests your addon sends" },
     { "id": "routes", "title": "Calls to your addon" },
+    { "id": "reads", "title": "Questions to your addon" },
     { "id": "entities", "title": "Entities" },
     { "id": "docs", "title": "Documents" },
     { "id": "state", "title": "State" },
@@ -17,11 +18,11 @@
   "limits": [
     {
       "id": "routeSeconds", "group": "time", "source": "addons",
-      "label": "One route or webhook call",
+      "label": "One route or webhook call, or one answer to a question",
       "value": 5, "unit": "seconds",
       "manifest": { "key": "limits.routeSeconds", "min": 1, "max": 30 },
       "operator": { "setting": "addons.maxRouteSeconds", "default": 30 },
-      "whenHit": "Shoehorn stops the code where it is. `try` and `catch` don't see it, and nothing after it runs. A route's caller gets `502` with `reason: \"timed_out\"`. A webhook's sender gets `502`.",
+      "whenHit": "Shoehorn stops the code where it is. `try` and `catch` don't see it, and nothing after it runs. The caller of a route and whoever asked a question get `502` with `reason: \"timed_out\"`. A webhook's sender gets `502`.",
       "code": "ADDON_502"
     },
     {
@@ -227,6 +228,45 @@
       "label": "The value of a header on a route's answer",
       "value": 1024, "unit": "bytes",
       "whenHit": "The header is left out, without an error."
+    },
+
+    {
+      "id": "reads", "group": "reads", "source": "addons",
+      "label": "Reads in one manifest",
+      "value": 20, "unit": "count",
+      "whenHit": "The manifest is refused when you validate, upload or publish it."
+    },
+    {
+      "id": "readNameLength", "group": "reads", "source": "addons",
+      "label": "The name of a read or of a parameter",
+      "value": 64, "unit": "characters",
+      "whenHit": "The manifest is refused when you validate, upload or publish it."
+    },
+    {
+      "id": "readDescriptionLength", "group": "reads", "source": "addons",
+      "label": "The description of a read or of a parameter",
+      "value": 500, "unit": "characters",
+      "whenHit": "The manifest is refused when you validate, upload or publish it."
+    },
+    {
+      "id": "readParams", "group": "reads", "source": "addons",
+      "label": "Parameters of one read",
+      "value": 10, "unit": "count",
+      "whenHit": "The manifest is refused when you validate, upload or publish it."
+    },
+    {
+      "id": "readParamBytes", "group": "reads", "source": "addons",
+      "label": "The value of one parameter in a question",
+      "value": 1024, "unit": "bytes",
+      "whenHit": "Whoever asks gets `400` with the code `INVALID_INPUT`, and the addon doesn't run.",
+      "code": "INVALID_INPUT"
+    },
+    {
+      "id": "readAnswerBytes", "group": "reads", "source": "addons",
+      "label": "An answer, as JSON",
+      "value": 65536, "unit": "bytes",
+      "whenHit": "Whoever asks gets `502` with `reason: \"too_large\"`. The answer is never cut: return less, or take a parameter that narrows the question.",
+      "code": "ADDON_502"
     },
 
     {
@@ -537,7 +577,7 @@
       "id": "failedSyncsToSwitchOff", "group": "runs", "source": "addons",
       "label": "Scheduled syncs in a row that threw, timed out or crashed",
       "value": 5, "unit": "count",
-      "whenHit": "Shoehorn switches the addon off. Its schedule stops, and its routes, webhook and syncs answer `409` with the code `ADDON_SWITCHED_OFF`. It stays off until you enable it, reload it, save its config or publish it again. A sync started by hand, a route call and a sync that reports its own failure don't count. Neither does a sync that failed through Shoehorn's own fault: one that let an `INTERNAL` error through, or one that is stored with no reason. Any sync that ends well starts the count again.",
+      "whenHit": "Shoehorn switches the addon off. Its schedule stops, and its routes, webhook, reads and syncs answer `409` with the code `ADDON_SWITCHED_OFF`. It stays off until you enable it, reload it, save its config or publish it again. A sync started by hand, a route call, a question and a sync that reports its own failure don't count. Neither does a sync that failed through Shoehorn's own fault: one that let an `INTERNAL` error through, or one that is stored with no reason. Any sync that ends well starts the count again.",
       "code": "ADDON_SWITCHED_OFF"
     },
     {

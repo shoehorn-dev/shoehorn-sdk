@@ -1,0 +1,34 @@
+{
+  "logs": [
+    [
+      "info",
+      "asked",
+      {
+        "read": "open-issues"
+      }
+    ]
+  ],
+  "requests": [
+    {
+      "body": "",
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.example.com/items"
+    }
+  ],
+  "result": {
+    "fields": [
+      "name",
+      "params"
+    ],
+    "items": 2,
+    "read": {
+      "name": "open-issues",
+      "params": {
+        "project": "PAY",
+        "state": ""
+      }
+    },
+    "region": "eu-north"
+  }
+}

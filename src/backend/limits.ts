@@ -19,14 +19,14 @@
 export const LIMITS = {
   // Time
   /**
-   * One route or webhook call, in seconds.
+   * One route or webhook call, or one answer to a question, in seconds.
    *
    * A default: `limits.routeSeconds` in the manifest asks for 1 to 30. Whoever runs Shoehorn
    * caps it with `addons.maxRouteSeconds`, 30 unless they set it.
    *
    * Shoehorn stops the code where it is. `try` and `catch` don't see it, and nothing after it
-   * runs. A route's caller gets `502` with `reason: "timed_out"`. A webhook's sender gets
-   * `502`.
+   * runs. The caller of a route and whoever asked a question get `502` with `reason:
+   * "timed_out"`. A webhook's sender gets `502`.
    */
   routeSeconds: 5,
   /**
@@ -257,6 +257,45 @@ export const LIMITS = {
    * The header is left out, without an error.
    */
   routeAnswerHeaderValueBytes: 1024,
+
+  // Questions to your addon
+  /**
+   * Reads in one manifest.
+   *
+   * The manifest is refused when you validate, upload or publish it.
+   */
+  reads: 20,
+  /**
+   * The name of a read or of a parameter, in characters.
+   *
+   * The manifest is refused when you validate, upload or publish it.
+   */
+  readNameLength: 64,
+  /**
+   * The description of a read or of a parameter, in characters.
+   *
+   * The manifest is refused when you validate, upload or publish it.
+   */
+  readDescriptionLength: 500,
+  /**
+   * Parameters of one read.
+   *
+   * The manifest is refused when you validate, upload or publish it.
+   */
+  readParams: 10,
+  /**
+   * The value of one parameter in a question, in bytes.
+   *
+   * Whoever asks gets `400` with the code `INVALID_INPUT`, and the addon doesn't run.
+   */
+  readParamBytes: 1024,
+  /**
+   * An answer, as JSON, in bytes.
+   *
+   * Whoever asks gets `502` with `reason: "too_large"`. The answer is never cut: return less,
+   * or take a parameter that narrows the question.
+   */
+  readAnswerBytes: 65536,
 
   // Entities
   /**
@@ -561,12 +600,12 @@ export const LIMITS = {
   /**
    * Scheduled syncs in a row that threw, timed out or crashed.
    *
-   * Shoehorn switches the addon off. Its schedule stops, and its routes, webhook and syncs
-   * answer `409` with the code `ADDON_SWITCHED_OFF`. It stays off until you enable it, reload
-   * it, save its config or publish it again. A sync started by hand, a route call and a sync
-   * that reports its own failure don't count. Neither does a sync that failed through
-   * Shoehorn's own fault: one that let an `INTERNAL` error through, or one that is stored with
-   * no reason. Any sync that ends well starts the count again.
+   * Shoehorn switches the addon off. Its schedule stops, and its routes, webhook, reads and
+   * syncs answer `409` with the code `ADDON_SWITCHED_OFF`. It stays off until you enable it,
+   * reload it, save its config or publish it again. A sync started by hand, a route call, a
+   * question and a sync that reports its own failure don't count. Neither does a sync that
+   * failed through Shoehorn's own fault: one that let an `INTERNAL` error through, or one that
+   * is stored with no reason. Any sync that ends well starts the count again.
    */
   failedSyncsToSwitchOff: 5,
   /**

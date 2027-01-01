@@ -8,6 +8,7 @@ A bundle of JavaScript that Shoehorn runs in a QuickJS sandbox, and a `manifest.
 
 - `handleRoute(request)`: a request to `/api/v1/addons/<slug>/...`. Returns `{ status, body, headers? }`.
 - `handleWebhook(delivery)`: a `POST` to `/api/v1/webhooks/addons/<slug>`. `delivery` is a `WebhookRequest`: `event`, `headers` and `body`, the body as text and missing when the delivery had none. Returns a `WebhookResponse`, `{ status, body? }`, or nothing for a `204`. A service that signs its webhooks (GitHub, GitLab, Stripe, Standard Webhooks) delivers to `/signed` below that address without a key: declare a secret with `"webhook": "github"` (or `gitlab`, `stripe`, `standard`) in `addon.config`. Shoehorn checks the signature first, and the handler gets `sender` and `id` too. Never check a signature in addon code. The same delivery can come twice.
+- `handleRead({ name, params })`: a question the manifest names under `addon.reads`, asked by a person or an AI agent. Returns the answer, any JSON up to `LIMITS.readAnswerBytes`.
 - The sync function the manifest names in `addon.sync.function`, on the schedule in `addon.sync.schedule`. Returns a `SyncResult`.
 
 A handler can be `async`. Each call is a fresh run of the whole bundle: nothing in memory survives from one call to the next. What has to survive goes in `ctx.state`.
@@ -57,6 +58,16 @@ Read these files in the SDK's folder. They are what the installed version does.
 - A batch holds up to `LIMITS.docBatch` documents and `LIMITS.docBatchBytes` of text, and the names in `entities`, `teams` and `tags` count as text. More than that throws, and nothing is written. One document that is wrong or too large comes back in `failed`, and the others are written.
 - `listMine` returns `id`, `title`, `url` and `updatedAt`, and never the text. Compare `updatedAt` to skip a page before you fetch it, and `id` to find what is gone. Compare it with `new Date(value).toISOString()`: Shoehorn answers in UTC with milliseconds.
 - Never delete because the source answered with an empty list. It is the same trap as with entities.
+
+## Reads
+
+- `addon.reads` names the questions the addon answers, each with a `description` and its `params`. An agent picks a read by its description: say what it returns and when to ask. A manifest with reads needs `handleRead` in the code, and the other way round nothing can ask a read the manifest doesn't name.
+- While `handleRead` answers, `ctx` only reads. A call that writes throws `PERMISSION_DENIED`, and so does every request but a `GET`. For a source that needs `POST` to answer, such as GraphQL, store the data in the sync and answer from `ctx.state`.
+- Every parameter is text. Shoehorn checks that the required ones are there and that no others are, and nothing more: check the value before it goes into a URL, with `encodeURIComponent`.
+- The addon answers with its own credentials and can't tell who asks. Never answer with what only some people may see.
+- A read and its parameters are a promise to scripts and agents that use them. In a new version, only add reads and optional parameters. For anything else, add a read under a new name and keep the old one.
+- Return few, named fields, and no more rows than an agent needs. A larger answer fails, it isn't cut.
+- Test a read with `mock.ask(handleRead, name, params)`, not by calling `handleRead`: only `ask` refuses what Shoehorn refuses.
 
 ## Syncs
 

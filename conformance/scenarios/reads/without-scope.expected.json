@@ -1,0 +1,8 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "docs": "threw: PERMISSION_DENIED: addon does not have docs:write permission",
+    "upsert": "threw: PERMISSION_DENIED: addon does not have entities:write permission"
+  }
+}

@@ -1,4 +1,5 @@
 import type { WebhookSender } from '../backend/types.js';
+import { type ReadRules, readReads } from './reads.js';
 import { hostNames, isHost, leadsTo, type NetworkGrant, parseGrants, parseHosts } from './network.js';
 
 /** What the mock takes from an addon's manifest. */
@@ -16,6 +17,8 @@ export interface AddonRules {
   secretHosts: Map<string, NetworkGrant[]>;
   /** The secrets that check webhooks, with the sender. Addon code can't read those either. */
   secretWebhooks: Map<string, WebhookSender>;
+  /** `addon.reads`: what the addon can be asked. */
+  reads: ReadRules;
   /** `metadata.minShoehornVersion` as it is written, `undefined` when the manifest names none. */
   minShoehornVersion: unknown;
 }
@@ -105,7 +108,12 @@ export function readManifest(manifest: object): AddonRules {
     const { webhook } = dict(field);
     return webhook === undefined || webhook === null ? [] : [[key, readSender(key, webhook)]];
   });
+  const reads = readReads(addon.reads);
+  if (reads.size > 0 && addon.tier === 'declarative') {
+    throw new Error('createMockCtx: addon.reads needs code to answer: a declarative addon has none.');
+  }
   return {
+    reads,
     slug: text(metadata.slug),
     version: text(metadata.version),
     tier: text(addon.tier),

@@ -1,0 +1,11 @@
+{
+  "logs": [],
+  "requests": [],
+  "result": {
+    "project": "undefined",
+    "read": {
+      "name": "health",
+      "params": {}
+    }
+  }
+}

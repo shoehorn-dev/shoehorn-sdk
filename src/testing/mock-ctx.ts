@@ -23,6 +23,7 @@
  * @module
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type {
   AddonContext,
   AddonDocInput,
@@ -33,6 +34,7 @@ import type {
   OwnEntityPage,
   HttpRequestOptions,
   HttpResponse,
+  ReadRequest,
 } from '../backend/types.js';
 import { checkEntity, sameFields, visibleFields, type EntityFields } from './entity-rules.js';
 import type { AddonError } from '../backend/errors.js';
@@ -43,6 +45,7 @@ import { checkHeaders, fillSecretHeaders, readHttpRequest } from './http-options
 import { readManifest } from './manifest-rules.js';
 import { type CapturedDocOp, mockDocs } from './mock-docs.js';
 import { checkRedirect, checkRequest, goesTo, hostNames, staysWithHost, type NetworkGrant } from './network.js';
+import { checkQuestion, readAnswer } from './reads.js';
 import { needsNewerShoehorn, SHOEHORN_VERSION, validMinimum } from './shoehorn-version.js';
 import { byCharacter, byteLength, cutText } from './text.js';
 
@@ -413,6 +416,27 @@ export interface MockCtxResult {
     kind?: 'connection' | 'timeout' | 'dns',
   ): void;
   /**
+   * Ask the addon one of its reads, as Shoehorn does for a person or an AI agent. The question is
+   * held against `addon.reads` in the manifest first. While your `handleRead` answers, `ctx` only
+   * reads: a call that writes, or sends anything but a `GET`, throws `PERMISSION_DENIED`.
+   *
+   * @param handler - Your `handleRead`. It uses `ctx` from `globalThis`, so assign that first.
+   * @param name - The read, as the manifest names it.
+   * @param params - Its parameters, every value as text.
+   * @returns The answer as whoever asked gets it: through JSON, and `null` for nothing.
+   * @throws What `handleRead` threw. And, with the `code` Shoehorn answers with: `ADDON_NO_READ`
+   *   for a read the manifest doesn't name, `INVALID_INPUT` for wrong parameters, `ADDON_502` and the
+   *   `reason` `too_large` for an answer over `LIMITS.readAnswerBytes`.
+   *
+   * @example
+   * ```ts
+   * globalThis.ctx = mock.ctx;
+   * expect(await mock.ask(handleRead, 'open-issues', { project: 'PAY' })).toEqual([{ key: 'PAY-1' }]);
+   * await expect(mock.ask(handleRead, 'open-issues')).rejects.toThrow('the parameter "project" is required');
+   * ```
+   */
+  ask(handler: (read: ReadRequest) => unknown, name: string, params?: Record<string, string>): Promise<unknown>;
+  /**
    * Clear all captured operations (logs, HTTP requests, entity ops, state ops, doc ops).
    *
    * This does **not** remove registered HTTP response/error matchers,
@@ -656,6 +680,16 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     }
   }
 
+  // -- Reads --
+
+  // Set in all that a handleRead starts, also what it doesn't wait for. ctx only reads there.
+  const answering = new AsyncLocalStorage<true>();
+
+  function beforeWrite(call: string): void {
+    if (!answering.getStore()) return;
+    throw hostError('PERMISSION_DENIED', `${call} failed: an addon can only read while handleRead answers. Write in your sync function`);
+  }
+
   // -- Entities --
 
   function answerEntity(stored: StoredEntity): AddonEntity {
@@ -688,7 +722,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
 
   // -- Documents --
 
-  const docs = mockDocs(options.docs ?? [], () => needs(allowed('docs:write'), 'docs:write'));
+  const docs = mockDocs(options.docs ?? [], () => needs(allowed('docs:write'), 'docs:write'), beforeWrite);
 
   // -- Secrets and state --
 
@@ -720,7 +754,8 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
     return json;
   }
 
-  function storeState(key: string, value: unknown, json: string): void {
+  function storeState(call: 'set' | 'update', key: string, value: unknown, json: string): void {
+    beforeWrite(`ctx.state.${call}`);
     if (!stateStore.has(key) && stateStore.size >= LIMITS.stateKeys) {
       throw hostError(
         'VALIDATION',
@@ -767,6 +802,9 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
         const read = readHttpRequest(method, url, opts);
         const sentMethod = method.toUpperCase();
         if (!HTTP_METHODS.has(sentMethod)) throw hostError('VALIDATION', `unsupported HTTP method: ${sentMethod}`);
+        if (answering.getStore() && sentMethod !== 'GET') {
+          throw hostError('PERMISSION_DENIED', `ctx.http.request: an addon can't send ${sentMethod} while handleRead answers. It can send GET`);
+        }
         checkRequest(rules.grants, sentMethod, url);
         for (const name of read.unknown) {
           warnUnknownOption(name, `ctx.http.request ignored the option ${JSON.stringify(name)}. It takes body, headers, secretHeaders and timeout`);
@@ -831,7 +869,9 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
         needs(writesEntities, 'entities:write');
         const sent = viaJson('ctx.entities.upsert', 'the entity', entity);
         if (sent === undefined || sent === null) throw hostError('VALIDATION', 'entity data is required for upsert');
-        return store(checkEntity(readEntityArg('ctx.entities.upsert', sent), addonMeta.id));
+        const fields = checkEntity(readEntityArg('ctx.entities.upsert', sent), addonMeta.id);
+        beforeWrite('upsert entity');
+        return store(fields);
       },
       upsertMany: (batch: AddonEntityInput[]): EntityBatchResult => {
         entityOps.push({ op: 'upsertMany', args: batch });
@@ -843,6 +883,12 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
         }
         const result: EntityBatchResult = { created: 0, updated: 0, unchanged: 0, failed: [] };
         const seen = new Set<string>();
+        const valid: Array<{ index: number; fields: EntityFields }> = [];
+        const refuse = (index: number, serviceId: string, e: unknown): void => {
+          // Every refusal carries the code a thrown error would.
+          const { code, message } = e as AddonError;
+          result.failed.push({ index, serviceId, code, error: message });
+        };
         sent.forEach((item, index) => {
           // What was read of the id before a wrong type stopped the reading is what the refusal names.
           const read = { serviceId: '' };
@@ -852,13 +898,20 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
               throw hostError('VALIDATION', 'an earlier entity in this call has the same serviceId');
             }
             seen.add(read.serviceId);
-            result[store(fields).status] += 1;
+            valid.push({ index, fields });
           } catch (e) {
-            // Every refusal carries the code a thrown error would.
-            const refused = e as AddonError;
-            result.failed.push({ index, serviceId: read.serviceId, code: refused.code, error: refused.message });
+            refuse(index, read.serviceId, e);
           }
         });
+        if (valid.length > 0) beforeWrite('upsert entities');
+        for (const { index, fields } of valid) {
+          try {
+            result[store(fields).status] += 1;
+          } catch (e) {
+            refuse(index, fields.serviceId, e);
+          }
+        }
+        result.failed.sort((a, b) => a.index - b.index);
         return result;
       },
       delete: (id: string) => {
@@ -866,6 +919,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
         needs(writesEntities, 'entities:write');
         const key = readTextArg('ctx.entities.delete', 'id', id);
         if (key === '') throw hostError('VALIDATION', 'entity id is required for delete');
+        beforeWrite('delete entity');
         const found = entities.get(key);
         if (found === undefined) throw hostError('NOT_FOUND', `delete entity failed: entity not found: ${key}`);
         if (!found.own) {
@@ -890,7 +944,7 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
       },
       set: (key: string, value: unknown): void => {
         checkStateKey(key);
-        storeState(key, value, stateJSON(key, value, 'set'));
+        storeState('set', key, value, stateJSON(key, value, 'set'));
       },
       update: <T = unknown>(key: string, change: (value: T | null) => T | undefined): T | undefined => {
         if (typeof change !== 'function') {
@@ -906,13 +960,14 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
           }
           const json = stateJSON(key, next, 'update');
           if (stateStore.get(key) !== stored) continue;
-          storeState(key, next, json);
+          storeState('update', key, next, json);
           return next;
         }
         throw hostError('CONFLICT', `ctx.state.update: other runs kept changing ${JSON.stringify(key)}`);
       },
       delete: (key: string): void => {
         checkStateKey(key);
+        beforeWrite('ctx.state.delete');
         stateOps.push({ op: 'delete', key });
         stateStore.delete(key);
       },
@@ -989,6 +1044,11 @@ export function createMockCtx(options: MockCtxOptions): MockCtxResult {
       kind: 'connection' | 'timeout' | 'dns' = 'connection',
     ): void {
       httpErrorMatchers.push({ matcher, error: hostError('UPSTREAM', HTTP_FAILURES[kind]) });
+    },
+    async ask(handler: (read: ReadRequest) => unknown, name: string, params: Record<string, string> = {}): Promise<unknown> {
+      if (typeof handler !== 'function') throw new Error('mock.ask needs your handleRead as its first argument.');
+      checkQuestion(rules.reads, name, params);
+      return readAnswer(await answering.run(true, () => handler({ name, params: { ...params } })));
     },
     reset(): void {
       clearCaptures();

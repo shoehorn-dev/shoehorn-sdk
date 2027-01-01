@@ -3,8 +3,7 @@
   "compilerOptions": {
     "noEmit": true,
     "rootDir": ".",
-    "allowJs": true,
-    "types": ["node"]
+    "allowJs": true
   },
   "include": ["src", "scripts"],
   "exclude": ["node_modules", "dist"]

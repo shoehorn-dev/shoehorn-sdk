@@ -1,0 +1,26 @@
+{
+  "read": {
+    "name": "health"
+  },
+  "manifest": {
+    "addon": {
+      "reads": {
+        "open-issues": {
+          "description": "Open issues of a project",
+          "params": {
+            "project": {
+              "description": "Project key",
+              "required": true
+            },
+            "state": {
+              "description": "One state only"
+            }
+          }
+        },
+        "health": {
+          "description": "Whether the API answers"
+        }
+      }
+    }
+  }
+}
